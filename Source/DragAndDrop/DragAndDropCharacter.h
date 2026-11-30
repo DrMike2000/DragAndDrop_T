@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
+#include "DragAndDrop/Inventory.h"
 #include "DragAndDropCharacter.generated.h"
 
 
@@ -48,10 +49,10 @@ public:
 	class URPGObject* EquippedScroll;
 	
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=RPG)
-	TArray<class URPGObject*> Belt;
+	FInventory Belt;
 
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=RPG)
-	TArray<class URPGObject*> BackPack;
+	FInventory BackPack;
 
 protected:
 
@@ -61,6 +62,7 @@ protected:
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
 			
+
 
 protected:
 	// APawn interface
@@ -75,4 +77,3 @@ public:
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 };
-
