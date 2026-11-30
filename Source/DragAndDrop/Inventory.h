@@ -17,3 +17,12 @@ struct DRAGANDDROP_API FInventoryItem
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = RPG)
 	int32 Stacks = 0;
 };
+
+USTRUCT(BlueprintType)
+struct DRAGANDDROP_API FInventory
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = RPG)
+	TArray<FInventoryItem> Items;
+};
