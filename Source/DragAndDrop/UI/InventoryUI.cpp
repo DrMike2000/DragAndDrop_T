@@ -48,6 +48,7 @@ void UInventoryUI::CreateSlots()
 		UDDSlot* slot = DuplicateObject<UDDSlot>(Prefab, Container);
 		Container->AddChild(slot);
 		slot->Object->SetObject(Inventory->Items[i].Item);
+		slot->Object->SetStacks(Inventory->Items[i].Stacks);
 		slot->Index = i;
 		slot->ParentContainer = this;
 		Slots.Add(slot);
@@ -71,5 +72,6 @@ void UInventoryUI::Refresh()
 	for (int32 i = 0; i < NumSlots; ++i)
 	{
 		Slots[i]->Object->SetObject(Inventory->Items[i].Item);
+		Slots[i]->Object->SetStacks(Inventory->Items[i].Stacks);
 	}
 }

@@ -19,8 +19,11 @@ public:
 	class UImage* Icon;
 	UPROPERTY(BlueprintReadOnly, meta=(BindWidget))
 	class UTextBlock* Name;
+	UPROPERTY(BlueprintReadOnly, meta=(BindWidgetOptional))
+	class UTextBlock* Stacks;
 
 	void SetObject(class URPGObject* obj);
+	void SetStacks(int32 stackCount);
 	class URPGObject* GetObj() const { return Obj; }
 
 	class UDDSlot* ParentSlot;

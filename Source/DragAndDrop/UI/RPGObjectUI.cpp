@@ -21,6 +21,15 @@ void URPGObjectUI::SetObject(URPGObject* obj)
 	Obj = obj;
 }
 
+void URPGObjectUI::SetStacks(int32 stackCount)
+{
+	if (Stacks == nullptr)
+		return;
+
+	Stacks->SetText(FText::FromString(FString::Printf(TEXT("x%d"), stackCount)));
+	Stacks->SetVisibility(stackCount > 1 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+}
+
 FReply URPGObjectUI::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	if (ParentSlot && ParentSlot->ParentContainer)
