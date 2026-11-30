@@ -9,9 +9,11 @@ class IDDContainer
 {
 public:
 	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj) = 0;
-	virtual void Drop(class UDDSlot* slot, class URPGObject* obj) = 0;
+	virtual void Drop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) = 0;
 	virtual bool IsReadOnly() = 0;
 	virtual void OnDoubleClicked(int index) = 0;
+	// Non-inventory containers do not track stack counts; occupied slots count as one.
+	virtual int32 GetStacks(int index) { return 1; }
 };
 
 #include "DDSlot.generated.h"
@@ -46,7 +48,7 @@ public:
 	int Index;
 	class IDDContainer* ParentContainer;
 
-	void SetObject(class URPGObject* obj);
+	void SetObject(class URPGObject* obj, int32 stacks = 1);
 	bool CanDrop(class URPGObject* obj);
 
 protected:

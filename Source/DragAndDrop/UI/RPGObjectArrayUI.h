@@ -4,7 +4,6 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "DragAndDrop/RPGObject.h"
 #include "DragAndDrop/UI/DDSlot.h"
 #include "RPGObjectArrayUI.generated.h"
 
@@ -28,12 +27,12 @@ public:
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	bool ReadOnly = false;
 	
-
 	void SetObjects(TArray<class URPGObject*>* objects);
 	TArray<class URPGObject*>* GetObjectsArray() { return Objects; }
 
 	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj) override;
-	virtual void Drop(class UDDSlot* slot, class URPGObject* obj) override;
+	virtual void Drop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) override;
+	virtual int32 GetStacks(int index) override;
 	virtual bool IsReadOnly() override { return ReadOnly; }
 	virtual void OnDoubleClicked(int index) override;
 

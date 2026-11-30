@@ -22,12 +22,21 @@ bool UInventoryUI::CanDrop(UDDSlot* slot, URPGObject* obj)
 	return (type & AllowedTypes) != 0;
 }
 
-void UInventoryUI::Drop(UDDSlot* slot, URPGObject* obj)
+void UInventoryUI::Drop(UDDSlot* slot, URPGObject* obj, int32 stacks)
 {
 	if (ReadOnly || Inventory == nullptr || !Inventory->Items.IsValidIndex(slot->Index))
 		return;
 
 	Inventory->Items[slot->Index].Item = obj;
+	Inventory->Items[slot->Index].Stacks = obj ? FMath::Max(1, stacks) : 0;
+}
+
+int32 UInventoryUI::GetStacks(int index)
+{
+	if (Inventory == nullptr || !Inventory->Items.IsValidIndex(index) || Inventory->Items[index].Item == nullptr)
+		return 0;
+
+	return FMath::Max(1, Inventory->Items[index].Stacks);
 }
 
 void UInventoryUI::OnDoubleClicked(int index)
@@ -47,10 +56,9 @@ void UInventoryUI::CreateSlots()
 	{
 		UDDSlot* slot = DuplicateObject<UDDSlot>(Prefab, Container);
 		Container->AddChild(slot);
-		slot->Object->SetObject(Inventory->Items[i].Item);
-		slot->Object->SetStacks(Inventory->Items[i].Stacks);
 		slot->Index = i;
 		slot->ParentContainer = this;
+		slot->SetObject(Inventory->Items[i].Item, Inventory->Items[i].Stacks);
 		Slots.Add(slot);
 
 		if (UGridSlot* gridSlot = Cast<UGridSlot>(slot->Slot))
@@ -72,6 +80,6 @@ void UInventoryUI::Refresh()
 	for (int32 i = 0; i < NumSlots; ++i)
 	{
 		Slots[i]->Object->SetObject(Inventory->Items[i].Item);
-		Slots[i]->Object->SetStacks(Inventory->Items[i].Stacks);
+		Slots[i]->Object->SetStacks(Inventory->Items[i].Item ? FMath::Max(1, Inventory->Items[i].Stacks) : 0);
 	}
 }

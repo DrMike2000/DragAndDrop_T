@@ -53,14 +53,18 @@ bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& In
 	UDDSlot* sourceSlot = Cast<UDDSlot>(InOperation->Payload.Get());
 	if (sourceSlot)
 	{
-		// swap our objects around
+		// Swap both objects and transfer the stack counts from their owning containers.
 		URPGObject* objMine = Object->GetObj();
 		URPGObject* objTheirs = sourceSlot->Object->GetObj();
+		const int32 stacksMine = ParentContainer ? ParentContainer->GetStacks(Index) : (objMine ? 1 : 0);
+		const int32 stacksTheirs = sourceSlot->ParentContainer
+			? sourceSlot->ParentContainer->GetStacks(sourceSlot->Index)
+			: (objTheirs ? 1 : 0);
 
 		if (CanDrop(objTheirs) && sourceSlot->CanDrop(objMine))
 		{
-			sourceSlot->SetObject(objMine);
-			SetObject(objTheirs);
+			sourceSlot->SetObject(objMine, stacksMine);
+			SetObject(objTheirs, stacksTheirs);
 			result = true;
 
 			UDragRPGObjectUI* dragObjectUI = Cast<UDragRPGObjectUI>(sourceSlot->Object);
@@ -78,12 +82,15 @@ bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& In
 	return result;
 }
 
-void UDDSlot::SetObject(URPGObject* obj)
+void UDDSlot::SetObject(URPGObject* obj, int32 stacks)
 {
-	if (!ParentContainer->IsReadOnly())
+	if (ParentContainer && !ParentContainer->IsReadOnly())
+	{
 		Object->SetObject(obj);
+		Object->SetStacks(obj ? FMath::Max(1, stacks) : 0);
+	}
 	if (ParentContainer)
-		ParentContainer->Drop(this, obj);
+		ParentContainer->Drop(this, obj, obj ? FMath::Max(1, stacks) : 0);
 }
 
 bool UDDSlot::CanDrop(URPGObject* obj)

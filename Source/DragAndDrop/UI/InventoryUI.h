@@ -29,7 +29,8 @@ public:
 	FInventory* GetInventory() { return Inventory; }
 
 	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj) override;
-	virtual void Drop(class UDDSlot* slot, class URPGObject* obj) override;
+	virtual void Drop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) override;
+	virtual int32 GetStacks(int index) override;
 	virtual bool IsReadOnly() override { return ReadOnly; }
 	virtual void OnDoubleClicked(int index) override;
 

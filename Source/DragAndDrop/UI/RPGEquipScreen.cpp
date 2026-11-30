@@ -16,7 +16,7 @@ bool URPGEquipScreen::CanDrop(UDDSlot* slot, URPGObject* obj)
 		|| (slot == ScrollSlot && obj->ItemType == ERPGItemType::Scroll);
 }
 
-void URPGEquipScreen::Drop(UDDSlot* slot, URPGObject* obj)
+void URPGEquipScreen::Drop(UDDSlot* slot, URPGObject* obj, int32 stacks)
 {
 	if (Character)
 	{
@@ -24,6 +24,11 @@ void URPGEquipScreen::Drop(UDDSlot* slot, URPGObject* obj)
 		if (slot == WeaponSlot) Character->EquippedWeapon = obj;
 		if (slot == ScrollSlot) Character->EquippedScroll = obj;
 	}
+}
+
+int32 URPGEquipScreen::GetStacks(int index)
+{
+	return GetObject(index) ? 1 : 0;
 }
 
 void URPGEquipScreen::OnDoubleClicked(int index)

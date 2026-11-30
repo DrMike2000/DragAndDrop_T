@@ -28,13 +28,18 @@ bool URPGObjectArrayUI::CanDrop(UDDSlot* slot, URPGObject* obj)
 	return (type & AllowedTypes) != 0;
 }
 
-void URPGObjectArrayUI::Drop(UDDSlot* slot, URPGObject* obj)
+void URPGObjectArrayUI::Drop(UDDSlot* slot, URPGObject* obj, int32 stacks)
 {
-	if (ReadOnly)
+	if (ReadOnly || Objects == nullptr)
 		return;
 	
 	if (Objects->IsValidIndex(slot->Index))
 		(*Objects)[slot->Index] = obj;
+}
+
+int32 URPGObjectArrayUI::GetStacks(int index)
+{
+	return Objects && Objects->IsValidIndex(index) && (*Objects)[index] ? 1 : 0;
 }
 
 void URPGObjectArrayUI::OnDoubleClicked(int index)
@@ -44,10 +49,12 @@ void URPGObjectArrayUI::OnDoubleClicked(int index)
 
 void URPGObjectArrayUI::CreateSlots()
 {
+	if (Objects == nullptr || Container == nullptr || Prefab == nullptr)
+		return;
+
 	int numColumns = 4;
 	Slots.Empty();
 
-	// create a copy of the object and set for each element
 	for (int i=0; i<Objects->Num(); i++)
 	{
 		UDDSlot* slot = DuplicateObject<UDDSlot>(Prefab, Container);
@@ -58,7 +65,6 @@ void URPGObjectArrayUI::CreateSlots()
 		slot->ParentContainer = this;
 		Slots.Add(slot);
 
-		// deal with Grid Layouts
 		UGridSlot* gridSlot = Cast<UGridSlot>(slot->Slot);
 		if (gridSlot)
 		{
@@ -67,14 +73,12 @@ void URPGObjectArrayUI::CreateSlots()
 		}
 	}
 
-	// hide the prefab
 	Prefab->SetVisibility(ESlateVisibility::Collapsed);
 }
-
 
 void URPGObjectArrayUI::Refresh()
 {
 	if (Objects != nullptr)
-		for (int i = 0; i < Objects->Num(); i++)
+		for (int i = 0; i < Objects->Num() && i < Slots.Num(); i++)
 			Slots[i]->Object->SetObject((*Objects)[i]);
 }
