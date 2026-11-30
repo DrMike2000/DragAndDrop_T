@@ -3,11 +3,11 @@
 
 #include "DragAndDrop/UI/RPGObjectArrayUI.h"
 
+#include "DragAndDrop/RPGObject.h"
 #include "DragAndDrop/UI/RPGObjectUI.h"
 #include "DragAndDrop/UI/DDSlot.h"
 #include "Components/PanelWidget.h"
 #include "Components/GridSlot.h"
-#include "RPGObjectArrayUI.h"
 
 void URPGObjectArrayUI::SetObjects(TArray<URPGObject*>* objects)
 {
