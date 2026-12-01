@@ -23,7 +23,7 @@ public:
 	UPROPERTY(BlueprintReadOnly, meta=(BindWidget))
 	class UDDSlot* ScrollSlot;
 
-	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj) override;
+	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) override;
 	virtual void Drop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) override;
 	virtual int32 GetStacks(int index) override;
 	virtual bool IsReadOnly() override { return false; }

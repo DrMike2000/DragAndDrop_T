@@ -8,7 +8,7 @@
 class IDDContainer
 {
 public:
-	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj) = 0;
+	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) = 0;
 	virtual void Drop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) = 0;
 	virtual bool IsReadOnly() = 0;
 	virtual void OnDoubleClicked(int index) = 0;
@@ -50,7 +50,7 @@ public:
 	class IDDContainer* ParentContainer;
 
 	void SetObject(class URPGObject* obj, int32 stacks = 1);
-	bool CanDrop(class URPGObject* obj);
+	bool CanDrop(class URPGObject* obj, int32 stacks = 1);
 
 protected:
 	class UWidgetAnimation* LastAnimation;

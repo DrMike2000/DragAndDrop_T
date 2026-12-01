@@ -15,7 +15,7 @@ void URPGObjectArrayUI::SetObjects(TArray<URPGObject*>* objects)
 	CreateSlots();
 }
 
-bool URPGObjectArrayUI::CanDrop(UDDSlot* slot, URPGObject* obj)
+bool URPGObjectArrayUI::CanDrop(UDDSlot* slot, URPGObject* obj, int32 stacks)
 {
 	if (obj == nullptr)
 		return true;

@@ -6,6 +6,7 @@
 #include "Components/PanelWidget.h"
 #include "DragAndDrop/UI/DDSlot.h"
 #include "DragAndDrop/UI/RPGObjectUI.h"
+#include "DragAndDrop/RPGObject.h"
 
 void UInventoryUI::SetInventory(FInventory* inventory)
 {
@@ -13,7 +14,7 @@ void UInventoryUI::SetInventory(FInventory* inventory)
 	CreateSlots();
 }
 
-bool UInventoryUI::CanDrop(UDDSlot* slot, URPGObject* obj)
+bool UInventoryUI::CanDrop(UDDSlot* slot, URPGObject* obj, int32 stacks)
 {
 	if (obj == nullptr || ReadOnly)
 		return true;

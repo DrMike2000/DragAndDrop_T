@@ -8,12 +8,16 @@
 #include "DragAndDrop/RPGObject.h"
 #include "RPGEquipScreen.h"
 
-bool URPGEquipScreen::CanDrop(UDDSlot* slot, URPGObject* obj)
+bool URPGEquipScreen::CanDrop(UDDSlot* slot, URPGObject* obj, int32 stacks)
 {
-	return obj == nullptr
-		|| (slot == HelmetSlot && obj->ItemType == ERPGItemType::Helmet)
-		|| (slot == WeaponSlot && obj->ItemType == ERPGItemType::Weapon)
-		|| (slot == ScrollSlot && obj->ItemType == ERPGItemType::Scroll);
+	if (obj == nullptr)
+		return true;
+
+	// Equipment slots cannot accept a multi-stack item, and only accept their matching item type.
+	return stacks <= 1
+		&& ((slot == HelmetSlot && obj->ItemType == ERPGItemType::Helmet)
+			|| (slot == WeaponSlot && obj->ItemType == ERPGItemType::Weapon)
+			|| (slot == ScrollSlot && obj->ItemType == ERPGItemType::Scroll));
 }
 
 void URPGEquipScreen::Drop(UDDSlot* slot, URPGObject* obj, int32 stacks)

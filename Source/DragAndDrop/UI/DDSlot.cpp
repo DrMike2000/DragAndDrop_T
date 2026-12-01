@@ -26,7 +26,13 @@ void UDDSlot::NativeOnDragEnter(const FGeometry& InGeometry, const FDragDropEven
 	{
 		URPGObject* objMine = Object->GetObj();
 		URPGObject* objTheirs = sourceSlot->Object->GetObj();
-		LastAnimation = (CanDrop(objTheirs) && sourceSlot->CanDrop(objMine)) ? OpenToDrop : CloseVsDrop;
+		const int32 stacksMine = ParentContainer ? ParentContainer->GetStacks(Index) : (objMine ? 1 : 0);
+		const int32 stacksTheirs = sourceSlot->ParentContainer
+			? sourceSlot->ParentContainer->GetStacks(sourceSlot->Index)
+			: (objTheirs ? 1 : 0);
+		LastAnimation = (CanDrop(objTheirs, stacksTheirs) && sourceSlot->CanDrop(objMine, stacksMine))
+			? OpenToDrop
+			: CloseVsDrop;
 		if (LastAnimation)
 			PlayAnimation(LastAnimation);
 	}
@@ -59,7 +65,7 @@ bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& In
 			? sourceSlot->ParentContainer->GetStacks(sourceSlot->Index)
 			: (objTheirs ? 1 : 0);
 
-		if (CanDrop(objTheirs) && sourceSlot->CanDrop(objMine))
+		if (CanDrop(objTheirs, stacksTheirs) && sourceSlot->CanDrop(objMine, stacksMine))
 		{
 			const bool bCanMergeStacks = objMine != nullptr
 				&& objMine == objTheirs
@@ -137,7 +143,7 @@ void UDDSlot::SetObject(URPGObject* obj, int32 stacks)
 		ParentContainer->Drop(this, obj, obj ? FMath::Max(1, stacks) : 0);
 }
 
-bool UDDSlot::CanDrop(URPGObject* obj)
+bool UDDSlot::CanDrop(URPGObject* obj, int32 stacks)
 {
-	return ParentContainer == nullptr || ParentContainer->CanDrop(this, obj);
+	return ParentContainer == nullptr || ParentContainer->CanDrop(this, obj, stacks);
 }

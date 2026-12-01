@@ -28,7 +28,7 @@ public:
 	void SetInventory(FInventory* inventory);
 	FInventory* GetInventory() { return Inventory; }
 
-	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj) override;
+	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) override;
 	virtual void Drop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) override;
 	virtual int32 GetStacks(int index) override;
 	virtual bool SupportsStacks() const override { return true; }
