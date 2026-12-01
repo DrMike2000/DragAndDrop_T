@@ -76,6 +76,15 @@ bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& In
 				&& ParentContainer->SupportsStacks()
 				&& !ParentContainer->IsReadOnly();
 
+			const bool bCanTransferSingleStack = objMine == nullptr
+				&& objTheirs != nullptr
+				&& stacksTheirs > 1
+				&& ParentContainer != nullptr
+				&& !ParentContainer->SupportsStacks()
+				&& sourceSlot->ParentContainer != nullptr
+				&& sourceSlot->ParentContainer->SupportsStacks()
+				&& !sourceSlot->ParentContainer->IsReadOnly();
+
 			if (bCanMergeStacks)
 			{
 				SetObject(objMine, stacksMine + stacksTheirs);
@@ -87,6 +96,12 @@ bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& In
 				const int32 SourceStacks = stacksTheirs / 2;
 				sourceSlot->SetObject(objTheirs, SourceStacks);
 				SetObject(objTheirs, DestinationStacks);
+			}
+			else if (bCanTransferSingleStack)
+			{
+				// Non-stack containers can hold only one item; leave the rest in the source slot.
+				sourceSlot->SetObject(objTheirs, stacksTheirs - 1);
+				SetObject(objTheirs, 1);
 			}
 			else
 			{
