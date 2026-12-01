@@ -1,0 +1,22 @@
+Create a struct called FInventoryItem with members URPGObject* Item, and int Stacks.
+
+Create a struct called FInventory with member TArray<FInventoryItem> Items.
+Replace the TArray<URPGObject*> members in Character with FInventory.
+
+Now create a copy of URPGObjectArrayUI called UInventoryUI. Replace TArray<class URPGObject*>* Objects with FInventory* Inventory, and have it read and write to the Inventory's Item pointers instead of the TArray elements
+
+Replace the Belt and BackPack arrays in DragAndDropCharacter with FInventory, and replace the URPGObjectArrayUI's in GameHUD with UInventoryUI's  
+
+Add an optional UTextBlock to URPGObjectUI called Stacks. When refreshing an inventoryUI, set it to show  "xN" eg "x2" when Stacks is equal to 2, "x3" when Stacks == 3.
+
+Transfer stacks when completing a drag. It should find the Stacks from the InventoryUI from which the object is being dragged, or if we're being dragged from something else, assume 1 stack.
+
+When you drag an item on to another identical item, add their stacks together at the destination and leave the source slot from the drag operation empty.
+
+When you drag an item with more than one stack into an empty slot in the same container, it splits the stacks evenly between the old position and new position. If the number of stacks is odd, the new position gets the extra stack. For example, dragging a 5 stack into an empty slot leaves 2 in the old position and 3 in the new position.
+
+When you drag multiple stacks into a container that does not support stacks, you only drop one stack into the target container, and the remaining stacks stay behind in the slot you dragged from in the original container 
+
+Dragging a stack of more than 1 on to a non-empty slot in a container that does not support stacks is not allowed. Handle this in EquipScreen::CanDrop. The CanDrop fucntions will need to receive the number of stacks being dragged as an extra parameter
+
+Dragging a multiple stack object into an empty slot in a container that does not support stacks should be allowed, and should drop one stack into the target container
