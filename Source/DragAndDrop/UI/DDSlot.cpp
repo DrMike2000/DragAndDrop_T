@@ -68,10 +68,25 @@ bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& In
 				&& sourceSlot->ParentContainer != nullptr
 				&& !sourceSlot->ParentContainer->IsReadOnly();
 
+			const bool bCanSplitStacks = objMine == nullptr
+				&& objTheirs != nullptr
+				&& stacksTheirs > 1
+				&& ParentContainer != nullptr
+				&& ParentContainer == sourceSlot->ParentContainer
+				&& ParentContainer->SupportsStacks()
+				&& !ParentContainer->IsReadOnly();
+
 			if (bCanMergeStacks)
 			{
 				SetObject(objMine, stacksMine + stacksTheirs);
 				sourceSlot->SetObject(nullptr, 0);
+			}
+			else if (bCanSplitStacks)
+			{
+				const int32 DestinationStacks = (stacksTheirs + 1) / 2;
+				const int32 SourceStacks = stacksTheirs / 2;
+				sourceSlot->SetObject(objTheirs, SourceStacks);
+				SetObject(objTheirs, DestinationStacks);
 			}
 			else
 			{
