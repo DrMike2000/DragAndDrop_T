@@ -21,13 +21,11 @@ void UDDSlot::NativeOnDragEnter(const FGeometry& InGeometry, const FDragDropEven
 {
 	Super::NativeOnDragEnter(InGeometry, InDragDropEvent, InOperation);
 
-	// look at the object hovered over us and see if we can accept it as a valid drop
 	UDDSlot* sourceSlot = Cast<UDDSlot>(InOperation->Payload.Get());
 	if (sourceSlot)
 	{
 		URPGObject* objMine = Object->GetObj();
 		URPGObject* objTheirs = sourceSlot->Object->GetObj();
-		// find the appropriate animation - need to check the swap both ways
 		LastAnimation = (CanDrop(objTheirs) && sourceSlot->CanDrop(objMine)) ? OpenToDrop : CloseVsDrop;
 		if (LastAnimation)
 			PlayAnimation(LastAnimation);
@@ -44,27 +42,43 @@ void UDDSlot::NativeOnDragLeave(const FDragDropEvent& InDragDropEvent, UDragDrop
 	}
 }
 
-
 bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
                            UDragDropOperation* InOperation)
 {
-	bool result  = Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
+	bool result = Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
 
 	UDDSlot* sourceSlot = Cast<UDDSlot>(InOperation->Payload.Get());
-	if (sourceSlot)
+	if (sourceSlot && sourceSlot != this)
 	{
-		// Swap both objects and transfer the stack counts from their owning containers.
 		URPGObject* objMine = Object->GetObj();
 		URPGObject* objTheirs = sourceSlot->Object->GetObj();
-		const int32 stacksMine = ParentContainer ? ParentContainer->GetStacks(Index) : (objMine ? 1 : 0);
+		const int32 stacksMine = ParentContainer
+			? ParentContainer->GetStacks(Index)
+			: (objMine ? 1 : 0);
 		const int32 stacksTheirs = sourceSlot->ParentContainer
 			? sourceSlot->ParentContainer->GetStacks(sourceSlot->Index)
 			: (objTheirs ? 1 : 0);
 
 		if (CanDrop(objTheirs) && sourceSlot->CanDrop(objMine))
 		{
-			sourceSlot->SetObject(objMine, stacksMine);
-			SetObject(objTheirs, stacksTheirs);
+			const bool bCanMergeStacks = objMine != nullptr
+				&& objMine == objTheirs
+				&& ParentContainer != nullptr
+				&& ParentContainer->SupportsStacks()
+				&& sourceSlot->ParentContainer != nullptr
+				&& !sourceSlot->ParentContainer->IsReadOnly();
+
+			if (bCanMergeStacks)
+			{
+				SetObject(objMine, stacksMine + stacksTheirs);
+				sourceSlot->SetObject(nullptr, 0);
+			}
+			else
+			{
+				sourceSlot->SetObject(objMine, stacksMine);
+				SetObject(objTheirs, stacksTheirs);
+			}
+
 			result = true;
 
 			UDragRPGObjectUI* dragObjectUI = Cast<UDragRPGObjectUI>(sourceSlot->Object);

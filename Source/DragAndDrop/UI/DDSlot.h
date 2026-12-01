@@ -14,6 +14,7 @@ public:
 	virtual void OnDoubleClicked(int index) = 0;
 	// Non-inventory containers do not track stack counts; occupied slots count as one.
 	virtual int32 GetStacks(int index) { return 1; }
+	virtual bool SupportsStacks() const { return false; }
 };
 
 #include "DDSlot.generated.h"
