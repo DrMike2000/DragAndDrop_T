@@ -1,6 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "DragAndDrop/UI/RPGObjectUI.h"
 
 #include "Components/Image.h"
@@ -8,17 +5,29 @@
 #include "DDSlot.h"
 #include "DragAndDrop/RPGObject.h"
 
-void URPGObjectUI::SetObject(URPGObject* obj)
+void URPGObjectUI::SetObject(URPGObject* obj, int32 stackCount)
 {
+	Obj = obj;
+	StackCount = obj ? FMath::Max(1, stackCount) : 1;
 	if (obj)
 	{
-		Name->SetText(FText::FromString(obj->GetName()));
-		Icon->SetBrushFromTexture(obj->Icon);
+		if (Name) Name->SetText(FText::FromString(obj->GetName()));
+		if (Icon) Icon->SetBrushFromTexture(obj->Icon);
 	}
-	// make the object invisible if it's null eg empty inventory slot
+	if (Stacks)
+	{
+		if (obj && StackCount > 1)
+		{
+			Stacks->SetText(FText::Format(NSLOCTEXT("Inventory", "StackCount", "x{0}"), FText::AsNumber(StackCount)));
+			Stacks->SetVisibility(ESlateVisibility::Visible);
+		}
+		else
+		{
+			Stacks->SetText(FText::GetEmpty());
+			Stacks->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
 	SetVisibility(obj == nullptr ? ESlateVisibility::Hidden : ESlateVisibility::Visible);
-	// store a live pointer
-	Obj = obj;
 }
 
 FReply URPGObjectUI::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)

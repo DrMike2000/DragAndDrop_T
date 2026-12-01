@@ -1,114 +1,81 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "DragAndDrop/UI/GameHUD.h"
 #include "DragAndDrop/UI/RPGEquipScreen.h"
-#include "DragAndDrop/UI/RPGObjectArrayUI.h"
+#include "DragAndDrop/UI/InventoryUI.h"
 #include "DragAndDrop/DragAndDropCharacter.h"
-#include "GameHUD.h"
+#include "DragAndDrop/RPGObject.h"
 
 void UGameHUD::NativeConstruct()
 {
-   Super::NativeConstruct();
-
-   BackPack->OnDoubleClick.AddDynamic(this, &UGameHUD::OnBackPackDoubleClick);
-   Belt->OnDoubleClick.AddDynamic(this, &UGameHUD::OnBeltDoubleClick);
-   EquipScreen->OnDoubleClick.AddDynamic(this, &UGameHUD::OnEquipmentDoubleClick);
+	Super::NativeConstruct();
+	BackPack->OnDoubleClick.AddDynamic(this, &UGameHUD::OnBackPackDoubleClick);
+	Belt->OnDoubleClick.AddDynamic(this, &UGameHUD::OnBeltDoubleClick);
+	EquipScreen->OnDoubleClick.AddDynamic(this, &UGameHUD::OnEquipmentDoubleClick);
 }
 
 void UGameHUD::SetCharacter(ADragAndDropCharacter* ch)
 {
-   Character = ch;
-
-   BackPack->SetObjects(&ch->BackPack);
-   Belt->SetObjects(&ch->Belt);
-   EquipScreen->SetCharacter(ch);
+	Character = ch;
+	BackPack->SetInventory(&ch->BackPack);
+	Belt->SetInventory(&ch->Belt);
+	EquipScreen->SetCharacter(ch);
 }
 
 void UGameHUD::OnBackPackDoubleClick(int index)
 {
-   //depends on the type of item...
-   if (Character.IsValid())
-   {
-      URPGObject* obj = Character->BackPack[index];
-      if (obj)
-      {
-         switch (obj->ItemType)
-         {
-         case Potion:
-         {
-            for (int swapIndex = 0; swapIndex < Character->Belt.Num(); swapIndex++)
-            {
-               if (Character->Belt[swapIndex] == nullptr)
-               {
-                  Character->Belt[swapIndex] = Character->BackPack[index];
-                  Character->BackPack[index] = nullptr;
-                  BackPack->Refresh();
-                  Belt->Refresh();
-                  return;
-               }
-            }
-         }
-         break;
-         case Helmet:
-         {
-            Character->BackPack[index] = Character->EquippedHelmet;
-            EquipScreen->SetObject(0, obj);
-            BackPack->Refresh();
-         }
-         break;
-         case Weapon:
-         {
-            Character->BackPack[index] = Character->EquippedWeapon;
-            EquipScreen->SetObject(1, obj);
-            BackPack->Refresh();
-         }
-         break;
-         case Scroll:
-         {
-            Character->BackPack[index] = Character->EquippedScroll;
-            EquipScreen->SetObject(2, obj);
-            BackPack->Refresh();
-         }
-         break;
-         }
-      }
-   }
+	if (!Character.IsValid() || !Character->BackPack.Items.IsValidIndex(index)) return;
+	FInventoryItem& item = Character->BackPack.Items[index];
+	URPGObject* obj = item.Item;
+	if (!obj) return;
+	switch (obj->ItemType)
+	{
+	case Potion:
+		for (int32 i = 0; i < Character->Belt.Items.Num(); ++i)
+		{
+			if (!Character->Belt.Items[i].Item)
+			{
+				Character->Belt.Items[i] = item;
+				item = FInventoryItem();
+				BackPack->Refresh(); Belt->Refresh(); return;
+			}
+		}
+		break;
+	case Helmet:
+		item.Item = Character->EquippedHelmet;
+		EquipScreen->SetObject(0, obj); BackPack->Refresh(); break;
+	case Weapon:
+		item.Item = Character->EquippedWeapon;
+		EquipScreen->SetObject(1, obj); BackPack->Refresh(); break;
+	case Scroll:
+		item.Item = Character->EquippedScroll;
+		EquipScreen->SetObject(2, obj); BackPack->Refresh(); break;
+	}
 }
 
 void UGameHUD::OnBeltDoubleClick(int index)
 {
-   // move clicked item from belt into a slot in the backpack
-   if (Character.IsValid())
-   {
-      for (int swapIndex = 0; swapIndex < Character->BackPack.Num(); swapIndex++)
-      {
-         if (Character->BackPack[swapIndex] == nullptr)
-         {
-            Character->BackPack[swapIndex] = Character->Belt[index];
-            Character->Belt[index] = nullptr;
-            BackPack->Refresh();
-            Belt->Refresh();
-            return;
-         }
-      }
-   }
+	if (!Character.IsValid() || !Character->Belt.Items.IsValidIndex(index)) return;
+	for (FInventoryItem& item : Character->BackPack.Items)
+	{
+		if (!item.Item)
+		{
+			item = Character->Belt.Items[index];
+			Character->Belt.Items[index] = FInventoryItem();
+			BackPack->Refresh(); Belt->Refresh(); return;
+		}
+	}
 }
 
 void UGameHUD::OnEquipmentDoubleClick(int index)
 {
-   // move clicked item from belt into a slot in the backpack
-   if (Character.IsValid())
-   {
-      for (int swapIndex = 0; swapIndex < Character->BackPack.Num(); swapIndex++)
-      {
-         if (Character->BackPack[swapIndex] == nullptr)
-         {
-            Character->BackPack[swapIndex] = EquipScreen->GetObject(index);
-            EquipScreen->SetObject(index, nullptr);
-            BackPack->Refresh();
-            return;
-         }
-      }
-   }
+	if (!Character.IsValid()) return;
+	for (FInventoryItem& item : Character->BackPack.Items)
+	{
+		if (!item.Item)
+		{
+			item.Item = EquipScreen->GetObject(index);
+			item.Stacks = 1;
+			EquipScreen->SetObject(index, nullptr);
+			BackPack->Refresh(); return;
+		}
+	}
 }

@@ -1,13 +1,9 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "DragAndDrop/UI/RPGObjectArrayUI.h"
-
 #include "DragAndDrop/UI/RPGObjectUI.h"
 #include "DragAndDrop/UI/DDSlot.h"
 #include "Components/PanelWidget.h"
 #include "Components/GridSlot.h"
-#include "RPGObjectArrayUI.h"
+#include "DragAndDrop/RPGObject.h"
 
 void URPGObjectArrayUI::SetObjects(TArray<URPGObject*>* objects)
 {
@@ -15,25 +11,17 @@ void URPGObjectArrayUI::SetObjects(TArray<URPGObject*>* objects)
 	CreateSlots();
 }
 
-bool URPGObjectArrayUI::CanDrop(UDDSlot* slot, URPGObject* obj)
+bool URPGObjectArrayUI::CanDrop(UDDSlot* slot, URPGObject* obj, int32 stacks)
 {
-	if (obj == nullptr)
+	if (obj == nullptr || ReadOnly)
 		return true;
-
-	// a readonly array wont get written to, so this is fine
-	if (ReadOnly)
-		return true;
-	
-	uint8 type = static_cast<uint8>(obj->ItemType.GetValue());
+	const uint8 type = static_cast<uint8>(obj->ItemType.GetValue());
 	return (type & AllowedTypes) != 0;
 }
 
 void URPGObjectArrayUI::Drop(UDDSlot* slot, URPGObject* obj)
 {
-	if (ReadOnly)
-		return;
-	
-	if (Objects->IsValidIndex(slot->Index))
+	if (!ReadOnly && Objects && Objects->IsValidIndex(slot->Index))
 		(*Objects)[slot->Index] = obj;
 }
 
@@ -44,37 +32,30 @@ void URPGObjectArrayUI::OnDoubleClicked(int index)
 
 void URPGObjectArrayUI::CreateSlots()
 {
-	int numColumns = 4;
+	if (!Objects || !Container || !Prefab)
+		return;
+	const int32 NumColumns = 4;
 	Slots.Empty();
-
-	// create a copy of the object and set for each element
-	for (int i=0; i<Objects->Num(); i++)
+	for (int32 i = 0; i < Objects->Num(); ++i)
 	{
 		UDDSlot* slot = DuplicateObject<UDDSlot>(Prefab, Container);
-
 		Container->AddChild(slot);
 		slot->Object->SetObject((*Objects)[i]);
 		slot->Index = i;
 		slot->ParentContainer = this;
 		Slots.Add(slot);
-
-		// deal with Grid Layouts
-		UGridSlot* gridSlot = Cast<UGridSlot>(slot->Slot);
-		if (gridSlot)
+		if (UGridSlot* gridSlot = Cast<UGridSlot>(slot->Slot))
 		{
-			gridSlot->SetColumn(i % numColumns);
-			gridSlot->SetRow(i / numColumns);
+			gridSlot->SetColumn(i % NumColumns);
+			gridSlot->SetRow(i / NumColumns);
 		}
 	}
-
-	// hide the prefab
 	Prefab->SetVisibility(ESlateVisibility::Collapsed);
 }
 
-
 void URPGObjectArrayUI::Refresh()
 {
-	if (Objects != nullptr)
-		for (int i = 0; i < Objects->Num(); i++)
+	if (Objects)
+		for (int32 i = 0; i < Objects->Num() && Slots.IsValidIndex(i); ++i)
 			Slots[i]->Object->SetObject((*Objects)[i]);
 }
