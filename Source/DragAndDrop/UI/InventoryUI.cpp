@@ -2,6 +2,7 @@
 
 #include "DragAndDrop/UI/RPGObjectUI.h"
 #include "DragAndDrop/UI/DDSlot.h"
+#include "DragAndDrop/RPGObject.h"
 #include "Components/PanelWidget.h"
 #include "Components/GridSlot.h"
 #include "Components/TextBlock.h"
