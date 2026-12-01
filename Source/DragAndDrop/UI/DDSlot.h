@@ -10,6 +10,7 @@ public:
 	virtual void Drop(class UDDSlot* slot, class URPGObject* obj) = 0;
 	virtual bool IsReadOnly() = 0;
 	virtual void OnDoubleClicked(int index) = 0;
+	virtual class UInventoryUI* AsInventoryUI() { return nullptr; }
 };
 
 #include "DDSlot.generated.h"
