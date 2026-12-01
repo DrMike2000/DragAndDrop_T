@@ -1,28 +1,33 @@
 #include "DragAndDrop/UI/DDSlot.h"
+
 #include "DragRPGObjectUI.h"
-#include "RPGObjectArrayUI.h"
-#include "InventoryUI.h"
-#include "RPGObjectUI.h"
+#include "DragAndDrop/UI/InventoryUI.h"
+#include "DragAndDrop/UI/RPGObjectArrayUI.h"
+#include "DragAndDrop/UI/RPGObjectUI.h"
 #include "Blueprint/DragDropOperation.h"
 
 void UDDSlot::NativeConstruct()
 {
 	Super::NativeConstruct();
-	if (Object) Object->ParentSlot = this;
+	if (Object)
+		Object->ParentSlot = this;
 }
 
 void UDDSlot::NativeOnDragEnter(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
 	Super::NativeOnDragEnter(InGeometry, InDragDropEvent, InOperation);
-	UDDSlot* sourceSlot = InOperation ? Cast<UDDSlot>(InOperation->Payload.Get()) : nullptr;
-	if (sourceSlot)
-	{
-		const int32 stacks = sourceSlot->Object ? sourceSlot->Object->GetStackCount() : 1;
-		const URPGObject* mine = Object ? Object->GetObj() : nullptr;
-		const URPGObject* theirs = sourceSlot->Object ? sourceSlot->Object->GetObj() : nullptr;
-		LastAnimation = (CanDrop(const_cast<URPGObject*>(theirs), stacks) && sourceSlot->CanDrop(const_cast<URPGObject*>(mine), 1)) ? OpenToDrop : CloseVsDrop;
-		if (LastAnimation) PlayAnimation(LastAnimation);
-	}
+
+	UDDSlot* SourceSlot = InOperation ? Cast<UDDSlot>(InOperation->Payload.Get()) : nullptr;
+	if (!SourceSlot || !Object || !SourceSlot->Object)
+		return;
+
+	URPGObject* TargetObject = Object->GetObj();
+	URPGObject* SourceObject = SourceSlot->Object->GetObj();
+	const int32 SourceStacks = SourceSlot->Object->GetStackCount();
+	LastAnimation = (CanDrop(SourceObject, SourceStacks) && SourceSlot->CanDrop(TargetObject, 1))
+		? OpenToDrop : CloseVsDrop;
+	if (LastAnimation)
+		PlayAnimation(LastAnimation);
 }
 
 void UDDSlot::NativeOnDragLeave(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
@@ -37,95 +42,98 @@ void UDDSlot::NativeOnDragLeave(const FDragDropEvent& InDragDropEvent, UDragDrop
 
 bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
-	bool result = Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
-	UDDSlot* sourceSlot = InOperation ? Cast<UDDSlot>(InOperation->Payload.Get()) : nullptr;
-	if (sourceSlot && sourceSlot != this && sourceSlot->Object && Object)
+	bool bHandled = Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
+	UDDSlot* SourceSlot = InOperation ? Cast<UDDSlot>(InOperation->Payload.Get()) : nullptr;
+
+	if (SourceSlot && SourceSlot != this && Object && SourceSlot->Object)
 	{
-		URPGObject* sourceObject = sourceSlot->Object->GetObj();
-		URPGObject* destinationObject = Object->GetObj();
-		const int32 sourceStacks = sourceSlot->Object->GetStackCount();
-		if (CanDrop(sourceObject, sourceStacks) && sourceSlot->CanDrop(destinationObject, destinationObject ? 1 : 1))
+		URPGObject* TargetObject = Object->GetObj();
+		URPGObject* SourceObject = SourceSlot->Object->GetObj();
+		const int32 SourceStacks = FMath::Max(1, SourceSlot->Object->GetStackCount());
+
+		if (CanDrop(SourceObject, SourceStacks) && SourceSlot->CanDrop(TargetObject, 1))
 		{
-			UInventoryUI* sourceInventory = Cast<UInventoryUI>(sourceSlot->ParentContainer);
-			UInventoryUI* destinationInventory = Cast<UInventoryUI>(ParentContainer);
-			const bool sameInventory = sourceInventory && sourceInventory == destinationInventory;
-			const bool supportsStacks = destinationInventory != nullptr;
+			UInventoryUI* SourceInventory = SourceSlot->ParentContainer
+				? SourceSlot->ParentContainer->AsInventoryUI() : nullptr;
+			UInventoryUI* TargetInventory = ParentContainer
+				? ParentContainer->AsInventoryUI() : nullptr;
+			const bool bSameInventory = SourceInventory != nullptr && SourceInventory == TargetInventory;
+			bool bDidDrop = false;
 
-			if (sourceObject && destinationObject && sourceObject == destinationObject && supportsStacks)
+			// Merge matching items into the destination inventory slot.
+			if (SourceInventory && TargetInventory && SourceObject && SourceObject == TargetObject)
 			{
-				const int32 destinationStacks = Object->GetStackCount();
-				destinationInventory->SetStacks(Index, destinationStacks + sourceStacks);
-				sourceSlot->SetObject(nullptr);
-				result = true;
+				const int32 TargetStacks = Object->GetStackCount();
+				SourceSlot->SetObject(nullptr);
+				TargetInventory->SetStacks(Index, TargetStacks + SourceStacks);
+				bDidDrop = true;
 			}
-			else if (sourceObject && destinationObject == nullptr && sameInventory && sourceStacks > 1)
+			// Split an inventory stack into two slots in the same inventory.
+			else if (bSameInventory && SourceObject && TargetObject == nullptr && SourceStacks > 1)
 			{
-				const int32 destinationStacks = (sourceStacks + 1) / 2;
-				sourceInventory->SetStacks(sourceSlot->Index, sourceStacks / 2);
-				destinationInventory->SetStacks(Index, destinationStacks);
-				sourceSlot->SetObject(sourceObject);
-				SetObject(sourceObject);
-				result = true;
+				const int32 SourceRemainder = SourceStacks / 2;
+				const int32 TargetShare = (SourceStacks + 1) / 2;
+				SourceSlot->SetObject(SourceObject);
+				SetObject(SourceObject);
+				SourceInventory->SetStacks(SourceSlot->Index, SourceRemainder);
+				TargetInventory->SetStacks(Index, TargetShare);
+				bDidDrop = true;
 			}
-			else if (sourceObject && destinationInventory == nullptr && sourceStacks > 1 && destinationObject)
+			// Non-stacking targets accept one item in an empty slot; any remainder stays in the source.
+			else if (TargetInventory == nullptr && SourceStacks > 1 && TargetObject == nullptr)
 			{
-				// Non-stacking targets cannot accept a multi-stack drop onto an occupied slot.
+				SourceSlot->SetObject(SourceObject);
+				SetObject(SourceObject);
+				if (SourceInventory)
+					SourceInventory->SetStacks(SourceSlot->Index, SourceStacks - 1);
+				bDidDrop = true;
 			}
-			else if (sourceObject && destinationInventory == nullptr && sourceStacks > 1 && destinationObject == nullptr)
+			// A multi-stack item cannot be dropped onto an occupied non-stacking slot.
+			else if (!(TargetInventory == nullptr && SourceStacks > 1 && TargetObject != nullptr))
 			{
-				sourceSlot->SetObject(sourceObject);
-				SetObject(sourceObject);
-				if (sourceInventory)
-					sourceInventory->SetStacks(sourceSlot->Index, sourceStacks - 1);
-				result = true;
-			}
-			else
-			{
-				const int32 targetStacks = Object->GetStackCount();
-				sourceSlot->SetObject(destinationObject);
-				SetObject(sourceObject);
-				if (sourceInventory && destinationInventory)
-				{
-					sourceInventory->SetStacks(sourceSlot->Index, targetStacks);
-					destinationInventory->SetStacks(Index, sourceStacks);
-				}
-				else if (sourceInventory)
-				{
-					sourceInventory->SetStacks(sourceSlot->Index, targetStacks);
-				}
-				else if (destinationInventory)
-				{
-					destinationInventory->SetStacks(Index, 1);
-				}
-				result = true;
+				const int32 TargetStacks = Object->GetStackCount();
+				SourceSlot->SetObject(TargetObject);
+				SetObject(SourceObject);
+				if (SourceInventory)
+					SourceInventory->SetStacks(SourceSlot->Index, TargetStacks);
+				if (TargetInventory)
+					TargetInventory->SetStacks(Index, SourceStacks);
+				bDidDrop = true;
 			}
 
-			if (result)
+			if (bDidDrop)
 			{
-				if (sourceInventory) sourceInventory->Refresh();
-				if (destinationInventory && destinationInventory != sourceInventory) destinationInventory->Refresh();
-				if (UDragRPGObjectUI* dragObjectUI = Cast<UDragRPGObjectUI>(sourceSlot->Object)) dragObjectUI->EndDrag();
+				if (SourceInventory)
+					SourceInventory->Refresh();
+				if (TargetInventory && TargetInventory != SourceInventory)
+					TargetInventory->Refresh();
+				if (UDragRPGObjectUI* DragObjectUI = Cast<UDragRPGObjectUI>(SourceSlot->Object))
+					DragObjectUI->EndDrag();
+				bHandled = true;
 			}
 		}
 	}
+
 	if (LastAnimation)
 	{
 		PlayAnimation(LastAnimation, 1, 1, EUMGSequencePlayMode::Reverse);
 		LastAnimation = nullptr;
 	}
-	return result;
+	return bHandled;
 }
 
-void UDDSlot::SetObject(URPGObject* obj)
+void UDDSlot::SetObject(URPGObject* Obj)
 {
 	if (!ParentContainer || !ParentContainer->IsReadOnly())
 	{
-		if (Object) Object->SetObject(obj);
+		if (Object)
+			Object->SetObject(Obj);
 	}
-	if (ParentContainer) ParentContainer->Drop(this, obj);
+	if (ParentContainer)
+		ParentContainer->Drop(this, Obj);
 }
 
-bool UDDSlot::CanDrop(URPGObject* obj, int32 stacks)
+bool UDDSlot::CanDrop(URPGObject* Obj, int32 Stacks)
 {
-	return ParentContainer == nullptr || ParentContainer->CanDrop(this, obj, stacks);
+	return ParentContainer == nullptr || ParentContainer->CanDrop(this, Obj, Stacks);
 }
