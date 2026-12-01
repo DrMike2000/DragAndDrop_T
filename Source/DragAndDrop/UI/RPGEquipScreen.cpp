@@ -13,11 +13,17 @@ bool URPGEquipScreen::CanDrop(UDDSlot* slot, URPGObject* obj, int32 stacks)
 	if (obj == nullptr)
 		return true;
 
-	// Equipment slots cannot accept a multi-stack item, and only accept their matching item type.
-	return stacks <= 1
-		&& ((slot == HelmetSlot && obj->ItemType == ERPGItemType::Helmet)
-			|| (slot == WeaponSlot && obj->ItemType == ERPGItemType::Weapon)
-			|| (slot == ScrollSlot && obj->ItemType == ERPGItemType::Scroll));
+	const bool bMatchingEquipmentType =
+		(slot == HelmetSlot && obj->ItemType == ERPGItemType::Helmet)
+		|| (slot == WeaponSlot && obj->ItemType == ERPGItemType::Weapon)
+		|| (slot == ScrollSlot && obj->ItemType == ERPGItemType::Scroll);
+
+	if (!bMatchingEquipmentType)
+		return false;
+
+	// Equipment slots cannot accept a multi-stack item when occupied. An empty slot accepts
+	// one item from the stack; UDDSlot leaves the remaining stacks in the source inventory.
+	return stacks <= 1 || (slot && slot->Object && slot->Object->GetObj() == nullptr);
 }
 
 void URPGEquipScreen::Drop(UDDSlot* slot, URPGObject* obj, int32 stacks)
