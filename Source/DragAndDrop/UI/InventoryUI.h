@@ -24,6 +24,7 @@ public:
 
 	void SetInventory(FInventory* InInventory);
 	FInventory* GetInventory() const { return Inventory; }
+	virtual class UInventoryUI* AsInventoryUI() override { return this; }
 
 	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj, int32 stacks) override;
 	virtual void Drop(class UDDSlot* slot, class URPGObject* obj) override;
