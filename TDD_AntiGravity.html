@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Technical Design Document — DragAndDrop_T (UE 5.8 C++)</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --bg-elev: #111827;
+    --bg-card: #151e2e;
+    --bg-code: #0d1320;
+    --border: #243047;
+    --border-strong: #334566;
+    --text: #e6edf7;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --accent-2: #818cf8;
+    --accent-2-soft: rgba(129, 140, 248, 0.14);
+    --green: #34d399;
+    --green-soft: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.14);
+    --pink: #f472b6;
+    --pink-soft: rgba(244, 114, 182, 0.14);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    --sidebar-w: 276px;
+    --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+  }
+
+  [data-theme="light"] {
+    --bg: #f8fafc;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-code: #f1f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #64748b;
+    --accent: #0284c7;
+    --accent-soft: rgba(2, 132, 199, 0.10);
+    --accent-2: #4f46e5;
+    --accent-2-soft: rgba(79, 70, 229, 0.10);
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.10);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.10);
+    --red: #dc2626;
+    --red-soft: rgba(220, 38, 38, 0.10);
+    --pink: #db2777;
+    --pink-soft: rgba(219, 39, 119, 0.10);
+    --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.62;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Layout */
+  .layout {
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--sidebar-w);
+    background: var(--bg-elev);
+    border-right: 1px solid var(--border);
+    padding: 20px 16px;
+    overflow-y: auto;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    letter-spacing: 0.5px;
+  }
+  .brand-title {
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .brand-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-family: var(--mono);
+  }
+
+  .nav-group-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin: 6px 8px 4px;
+  }
+
+  .nav-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .nav-list a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: background 0.15s, color 0.15s;
+  }
+  .nav-list a:hover {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .nav-list a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .nav-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    opacity: 0.7;
+    min-width: 18px;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: var(--sans);
+  }
+  .btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-row {
+    display: flex;
+    gap: 8px;
+  }
+  .btn-row .btn { flex: 1; }
+
+  /* Main content */
+  .main {
+    margin-left: var(--sidebar-w);
+    flex: 1;
+    max-width: 1160px;
+    padding: 36px 48px 96px;
+  }
+
+  /* Hero Header */
+  .hero {
+    background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-elev) 100%);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 34px;
+    box-shadow: var(--shadow);
+    margin-bottom: 32px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    top: -60px;
+    right: -60px;
+    width: 240px;
+    height: 240px;
+    background: radial-gradient(circle, var(--accent-soft), transparent 70%);
+    pointer-events: none;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+  .hero h1 {
+    margin: 0 0 10px;
+    font-size: 32px;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .hero p.lead {
+    margin: 0 0 22px;
+    color: var(--text-muted);
+    font-size: 15.5px;
+    max-width: 78ch;
+  }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+  }
+  .meta-item {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 13px;
+  }
+  .meta-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+  .meta-value {
+    font-size: 13.5px;
+    font-weight: 600;
+    margin-top: 2px;
+    font-family: var(--mono);
+    word-break: break-word;
+  }
+  .meta-value a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .meta-value a:hover { text-decoration: underline; }
+
+  /* KPI Strip */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin: 22px 0 36px;
+  }
+  .kpi {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .kpi-num {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--accent);
+    line-height: 1.1;
+  }
+  .kpi-label {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  /* Sections */
+  section {
+    margin-bottom: 48px;
+    scroll-margin-top: 24px;
+  }
+  h2 {
+    font-size: 23px;
+    letter-spacing: -0.015em;
+    margin: 0 0 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h2 .sec-num {
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  h3 {
+    font-size: 17px;
+    margin: 24px 0 10px;
+    color: var(--text);
+  }
+  h4 {
+    font-size: 14.5px;
+    margin: 16px 0 6px;
+    color: var(--accent);
+  }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin-bottom: 5px; }
+
+  /* Inline code & blocks */
+  code {
+    font-family: var(--mono);
+    font-size: 0.87em;
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    padding: 1.5px 5px;
+    border-radius: 5px;
+    color: var(--accent);
+  }
+  pre {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    margin: 12px 0 18px;
+    color: var(--text);
+  }
+  pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+
+  /* Cards & Grids */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    margin-bottom: 16px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    font-family: var(--mono);
+    white-space: nowrap;
+  }
+  .b-blue { background: var(--accent-soft); color: var(--accent); }
+  .b-purple { background: var(--accent-2-soft); color: var(--accent-2); }
+  .b-green { background: var(--green-soft); color: var(--green); }
+  .b-amber { background: var(--amber-soft); color: var(--amber); }
+  .b-red { background: var(--red-soft); color: var(--red); }
+  .b-pink { background: var(--pink-soft); color: var(--pink); }
+
+  /* Callouts */
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 10px 10px 0;
+    padding: 13px 16px;
+    margin: 14px 0 18px;
+    font-size: 14px;
+  }
+  .callout.warn {
+    border-left-color: var(--amber);
+    background: var(--amber-soft);
+  }
+  .callout.danger {
+    border-left-color: var(--red);
+    background: var(--red-soft);
+  }
+  .callout.success {
+    border-left-color: var(--green);
+    background: var(--green-soft);
+  }
+  .callout strong { color: var(--text); }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin: 12px 0 20px;
+    background: var(--bg-card);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--bg-code);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(148, 163, 184, 0.04); }
+
+  /* Diagram Container */
+  .diagram-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin: 14px 0 22px;
+    overflow-x: auto;
+  }
+  .diagram-caption {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 10px;
+    text-align: center;
+  }
+  svg.arch-svg {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    height: auto;
+    font-family: var(--sans);
+  }
+  svg.arch-svg text {
+    fill: var(--text);
+  }
+  svg.arch-svg .svg-muted {
+    fill: var(--text-muted);
+  }
+  svg.arch-svg .svg-mono {
+    font-family: var(--mono);
+  }
+
+  /* Filter Toolbar */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 18px;
+    padding: 12px 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .pill:hover { border-color: var(--accent); color: var(--text); }
+  .pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0b0f17;
+  }
+  .search-input {
+    margin-left: auto;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-code);
+    color: var(--text);
+    font-size: 13px;
+    min-width: 210px;
+    font-family: var(--sans);
+  }
+  .search-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  /* Class Cards */
+  .class-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 18px;
+    overflow: hidden;
+  }
+  .class-header {
+    padding: 15px 20px;
+    background: var(--bg-code);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .class-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .class-name {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .class-inherits {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+  .class-files {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .class-body {
+    padding: 18px 20px;
+  }
+  .class-body p {
+    color: var(--text-muted);
+    margin-bottom: 14px;
+  }
+  .member-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
+  }
+  .member-box {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 12px 14px;
+  }
+  .member-box h5 {
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+  }
+  .member-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 12.8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .member-list li {
+    margin: 0;
+    line-height: 1.45;
+  }
+
+  /* Interactive Widgets */
+  .sim-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    margin: 16px 0 22px;
+  }
+  .sim-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .sim-title {
+    font-weight: 700;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .check-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .check-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 13px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-code);
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 600;
+    user-select: none;
+  }
+  .check-chip input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .bit-readout {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .bit-cell {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .bit-cell .lbl { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+  .bit-cell .val { font-family: var(--mono); font-size: 16px; font-weight: 700; color: var(--accent); margin-top: 2px; }
+
+  .sim-select-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+  }
+  .field select {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-code);
+    color: var(--text);
+    font-size: 13px;
+    font-family: var(--sans);
+  }
+  .sim-output {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-size: 13.5px;
+  }
+
+  /* Responsive */
+  .mobile-bar {
+    display: none;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  @media (max-width: 960px) {
+    .mobile-bar { display: flex; }
+    .sidebar {
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+    }
+    .sidebar.open { transform: translateX(0); box-shadow: var(--shadow); }
+    .main {
+      margin-left: 0;
+      padding: 24px 18px 64px;
+    }
+  }
+
+  /* Print */
+  @media print {
+    :root, [data-theme="dark"] {
+      --bg: #ffffff;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-code: #f8fafc;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --text: #0f172a;
+      --text-muted: #334155;
+      --text-dim: #475569;
+      --accent: #0369a1;
+    }
+    .sidebar, .mobile-bar, .toolbar, .no-print { display: none !important; }
+    .main { margin-left: 0; max-width: 100%; padding: 0; }
+    .class-card, .card, .diagram-box { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<div class="mobile-bar">
+  <strong>DragAndDrop_T — Technical Design Document</strong>
+  <button class="btn" onclick="document.querySelector('.sidebar').classList.toggle('open')">Menu</button>
+</div>
+
+<div class="layout">
+  <!-- Sticky Sidebar TOC -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge">TDD</div>
+      <div>
+        <div class="brand-title">DragAndDrop_T</div>
+        <div class="brand-sub">UE 5.8 · C++20 · main</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="nav-group-label">Document Sections</div>
+      <ul class="nav-list" id="toc">
+        <li><a href="#sec-overview" class="active"><span class="nav-num">01</span> Executive Summary</a></li>
+        <li><a href="#sec-build"><span class="nav-num">02</span> Build &amp; Environment</a></li>
+        <li><a href="#sec-arch"><span class="nav-num">03</span> System Architecture</a></li>
+        <li><a href="#sec-uml"><span class="nav-num">04</span> Class Hierarchy &amp; Files</a></li>
+        <li><a href="#sec-specs"><span class="nav-num">05</span> C++ Class Specifications</a></li>
+        <li><a href="#sec-flows"><span class="nav-num">06</span> Runtime Flows &amp; Logic</a></li>
+        <li><a href="#sec-umg"><span class="nav-num">07</span> UMG Blueprint Contract</a></li>
+        <li><a href="#sec-audit"><span class="nav-num">08</span> Technical Audit &amp; Risks</a></li>
+        <li><a href="#sec-roadmap"><span class="nav-num">09</span> Refactoring &amp; Roadmap</a></li>
+      </ul>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="btn-row">
+        <button class="btn" id="themeBtn" onclick="toggleTheme()">Light Mode</button>
+        <button class="btn" onclick="window.print()">Print / PDF</button>
+      </div>
+      <div style="font-size:11.5px; color:var(--text-dim); text-align:center;">
+        Source: <code>DrMike2000/DragAndDrop_T</code><br />
+        Branch: <code>main</code> · Commit <code>87b912f</code>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Document Body -->
+  <main class="main">
+
+    <!-- HERO -->
+    <header class="hero" id="sec-overview">
+      <div class="eyebrow">Technical Design Document · Unreal Engine C++</div>
+      <h1>DragAndDrop_T — RPG Inventory, Equipment &amp; UMG Drag-and-Drop System</h1>
+      <p class="lead">
+        Comprehensive architectural and C++ implementation specification for the <code>DragAndDrop</code> runtime module
+        in <strong>DrMike2000/DragAndDrop_T</strong> (<code>main</code> branch). Covers the data-driven RPG item model,
+        polymorphic container interface (<code>IDDContainer</code>), bidirectional drag-and-drop swap mechanics,
+        nested double-click quick-equip/transfer orchestration, reusable animated tab bar, UMG Blueprint binding contracts,
+        and a line-level technical risk &amp; hardening audit.
+      </p>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <div class="meta-label">Repository</div>
+          <div class="meta-value"><a href="https://github.com/DrMike2000/DragAndDrop_T" target="_blank" rel="noopener">DrMike2000/DragAndDrop_T</a></div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Branch / Revision</div>
+          <div class="meta-value">main (87b912f / C++ 03baa70)</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Engine &amp; Standard</div>
+          <div class="meta-value">Unreal Engine 5.8 · C++20</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Primary Module</div>
+          <div class="meta-value">DragAndDrop (Runtime)</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Build Settings</div>
+          <div class="meta-value">BuildSettingsVersion.V7</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Document Date</div>
+          <div class="meta-value">2026-12-05</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- KPI STRIP -->
+    <div class="kpi-strip">
+      <div class="kpi">
+        <div class="kpi-num">12</div>
+        <div class="kpi-label">C++ Source/Header Pairs</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num">11</div>
+        <div class="kpi-label">UObject / UUserWidget Classes</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num">1</div>
+        <div class="kpi-label">Pure C++ Interface (<code>IDDContainer</code>)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num">4</div>
+        <div class="kpi-label">Bitflag Item Types (<code>ERPGItemType</code>)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num">8</div>
+        <div class="kpi-label">Concrete <code>URPGObject</code> DataAssets</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num">~910</div>
+        <div class="kpi-label">Lines of C++ (excl. UHT)</div>
+      </div>
+    </div>
+
+    <!-- SECTION 1 SUMMARY -->
+    <section>
+      <h2><span class="sec-num">01</span> Executive Summary &amp; Scope</h2>
+      <p>
+        <strong>DragAndDrop_T</strong> is a modular Unreal Engine 5.8 C++ gameplay and UMG UI project built on top of the
+        Third-Person Character template. It implements a reusable, type-safe RPG inventory and equipment management UI where
+        items (represented as <code>UDataAsset</code> subclasses) can be moved, swapped, equipped, unequipped, or spawned from
+        read-only palettes via both <strong>Slate/UMG Drag-and-Drop</strong> and <strong>Double-Click quick actions</strong>,
+        complemented by a generic animated <strong>Tab Navigation</strong> widget pair.
+      </p>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Core Functional Capabilities</h4>
+          <ul>
+            <li><strong>Character-Owned RPG State:</strong> <code>ADragAndDropCharacter</code> holds 3 dedicated equipment pointers (Helmet, Weapon, Scroll) plus 2 dynamic item arrays (<code>Belt</code> and <code>BackPack</code>).</li>
+            <li><strong>Bidirectional Swap Validation:</strong> Hovering or dropping between any two <code>UDDSlot</code> instances validates <em>both</em> directions before allowing a swap and triggers <code>OpenToDrop</code> / <code>CloseVsDrop</code> animations.</li>
+            <li><strong>Bitmask Filtering &amp; Read-Only Palettes:</strong> <code>URPGObjectArrayUI</code> filters drops using an <code>ERPGItemType</code> bitmask and supports non-destructive read-only item palettes.</li>
+            <li><strong>Double-Click Quick Routing:</strong> Double-clicking an item bubbles from <code>URPGObjectUI</code> &rarr; <code>IDDContainer</code> &rarr; <code>UGameHUD</code> to auto-equip gear, move potions to the belt, or unequip back to the backpack.</li>
+            <li><strong>Reusable Tab Bar:</strong> <code>UTabs</code> and <code>UTabButton</code> dynamically clone tab buttons from a designer prefab and broadcast <code>OnTabSelected</code> to Blueprints.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Design Boundaries &amp; Non-Goals (Current State)</h4>
+          <ul>
+            <li><strong>Single-Player / Local-Only:</strong> No Unreal networking (<code>UPROPERTY(Replicated)</code> or server RPCs) is implemented; all state mutates locally on the client pawn.</li>
+            <li><strong>Flyweight Data Assets Only:</strong> Inventory slots store pointers directly to shared <code>URPGObject</code> assets; per-instance mutable state (stack counts, durability, cooldowns) is out of scope in the current revision.</li>
+            <li><strong>Blueprint Presentation Split:</strong> C++ owns all data structures, drag/drop mechanics, layout math, and event routing; UMG Widget Blueprints (<code>Content/DragAndDrop/UI/BP_*</code>) own styling, layout hierarchy, and widget animations.</li>
+            <li><strong>No Persistence Layer:</strong> Serialization to <code>USaveGame</code> is not currently implemented.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: BUILD & ENVIRONMENT -->
+    <section id="sec-build">
+      <h2><span class="sec-num">02</span> Build Configuration, Modules &amp; Project Environment</h2>
+      <p>
+        The project is configured as a single-module Unreal Engine 5.8 C++ project (<code>DragAndDrop.uproject</code>, FileVersion 3)
+        upgraded from the UE 5.x Third-Person template (retaining class redirectors from <code>TP_ThirdPerson</code> in <code>Config/DefaultEngine.ini</code>).
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Configuration File</th>
+              <th>Key Settings &amp; Purpose</th>
+              <th>Engineering Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>DragAndDrop.uproject</code></td>
+              <td><code>EngineAssociation: "5.8"</code>, Runtime module <code>DragAndDrop</code> (<code>LoadingPhase: Default</code>), <code>AdditionalDependencies: ["Engine", "UMG"]</code>, Editor plugin <code>ModelingToolsEditorMode</code>.</td>
+              <td>Single runtime module keeps build times fast and avoids cross-module circular dependencies.</td>
+            </tr>
+            <tr>
+              <td><code>Source/DragAndDrop.Target.cs</code></td>
+              <td><code>TargetType.Game</code>, <code>BuildSettingsVersion.V7</code>, <code>EngineIncludeOrderVersion.Unreal5_8</code>, <code>ExtraModuleNames.Add("DragAndDrop")</code>.</td>
+              <td>Does not explicitly set <code>CppStandard</code> (inherits UE 5.8 V7 default); differs slightly from Editor target.</td>
+            </tr>
+            <tr>
+              <td><code>Source/DragAndDropEditor.Target.cs</code></td>
+              <td><code>TargetType.Editor</code>, <code>BuildSettingsVersion.V7</code>, <code>EngineIncludeOrderVersion.Unreal5_8</code>, <code>CppStandard = CppStandardVersion.Cpp20</code>.</td>
+              <td>Explicitly enforces C++20 for editor builds.</td>
+            </tr>
+            <tr>
+              <td><code>Source/DragAndDrop/DragAndDrop.Build.cs</code></td>
+              <td><code>PCHUsageMode.UseExplicitOrSharedPCHs</code>. Public dependencies: <code>Core</code>, <code>CoreUObject</code>, <code>Engine</code>, <code>InputCore</code>, <code>HeadMountedDisplay</code>, <code>EnhancedInput</code>, <code>Slate</code>, <code>SlateCore</code>, <code>UMG</code>.</td>
+              <td><code>Slate</code>, <code>SlateCore</code>, and <code>UMG</code> are required for <code>FReply</code>, <code>FGeometry</code>, <code>FPointerEvent</code>, <code>FDragDropEvent</code>, and <code>UUserWidget</code> overrides. <code>HeadMountedDisplay</code> is a legacy template leftover.</td>
+            </tr>
+            <tr>
+              <td><code>Config/DefaultEngine.ini</code></td>
+              <td>Default map: <code>/Game/ThirdPerson/Maps/ThirdPersonMap</code>.<br />Default GameMode: <code>/Script/DragAndDrop.DragAndDropGameMode</code>.<br />RHI: DX12 (SM6), Lumen GI, Virtual Shadow Maps.</td>
+              <td>Contains <code>ActiveGameNameRedirects</code> and <code>ActiveClassRedirects</code> mapping <code>TP_ThirdPerson*</code> to <code>DragAndDrop*</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Content Assets Referenced by C++</h3>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Hardcoded &amp; Coupled Blueprint Assets</h4>
+          <ul>
+            <li><code>/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter</code> — Loaded in <code>ADragAndDropGameMode</code> constructor via <code>ConstructorHelpers::FClassFinder&lt;APawn&gt;</code>.</li>
+            <li><code>Content/DragAndDrop/UI/BP_GameHUD</code> &rarr; inherits <code>UGameHUD</code></li>
+            <li><code>Content/DragAndDrop/UI/BP_EquipScreen</code> &rarr; inherits <code>URPGEquipScreen</code></li>
+            <li><code>Content/DragAndDrop/UI/BP_Inventory</code> &rarr; inherits <code>URPGObjectArrayUI</code></li>
+            <li><code>Content/DragAndDrop/UI/BP_Slot</code> &rarr; inherits <code>UDDSlot</code></li>
+            <li><code>Content/DragAndDrop/UI/BP_RPGObjectUI</code> &rarr; inherits <code>UDragRPGObjectUI</code> (or <code>URPGObjectUI</code>)</li>
+            <li><code>Content/DragAndDrop/UI/BP_Tabs</code> &rarr; inherits <code>UTabs</code></li>
+            <li><code>Content/DragAndDrop/UI/BP_TabButton</code> &rarr; inherits <code>UTabButton</code></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Item Data Assets (<code>Content/DragAndDrop/Data/</code>)</h4>
+          <p style="font-size:13.5px; color:var(--text-muted);">Eight <code>URPGObject</code> asset instances paired with textures under <code>Content/DragAndDrop/Icons/</code>:</p>
+          <ul>
+            <li><span class="badge b-green">Potion (1)</span> <code>HealingPotion</code>, <code>ManaPotion</code></li>
+            <li><span class="badge b-blue">Helmet (2)</span> <code>Helmet</code>, <code>LeatherCap</code></li>
+            <li><span class="badge b-red">Weapon (4)</span> <code>Sword</code>, <code>Flamberge</code></li>
+            <li><span class="badge b-purple">Scroll (8)</span> <code>ScrollOfIdentify</code>, <code>TownPortal</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: ARCHITECTURE -->
+    <section id="sec-arch">
+      <h2><span class="sec-num">03</span> System Architecture &amp; Design Patterns</h2>
+      <p>
+        The C++ architecture follows a clean <strong>four-layer separation</strong> between gameplay state, HUD coordination,
+        polymorphic inventory containers, and low-level Slate/UMG drag-and-drop interaction primitives.
+      </p>
+
+      <!-- INLINE SVG: LAYERED ARCHITECTURE DIAGRAM -->
+      <div class="diagram-box">
+        <svg class="arch-svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-label="Layered System Architecture Diagram">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+            <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#818cf8" />
+            </marker>
+            <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+            </marker>
+          </defs>
+
+          <!-- Layer 1: Gameplay & Data Model -->
+          <rect x="20" y="16" width="920" height="100" rx="12" fill="rgba(56,189,248,0.07)" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="6 4"/>
+          <text x="36" y="38" font-size="11.5" font-weight="700" fill="#38bdf8" letter-spacing="0.06em">LAYER 1 · GAMEPLAY &amp; DATA MODEL (Source/DragAndDrop/)</text>
+
+          <rect x="38" y="48" width="215" height="54" rx="8" fill="var(--bg-elev)" stroke="#38bdf8" stroke-width="1.3"/>
+          <text x="52" y="70" font-size="13" font-weight="700" class="svg-mono">ADragAndDropGameMode</text>
+          <text x="52" y="88" font-size="11" class="svg-muted">Spawns BP_ThirdPersonCharacter</text>
+
+          <rect x="295" y="48" width="350" height="54" rx="8" fill="var(--bg-elev)" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="310" y="69" font-size="13" font-weight="700" class="svg-mono">ADragAndDropCharacter</text>
+          <text x="310" y="88" font-size="11" class="svg-muted">EquippedHelmet/Weapon/Scroll · Belt[] · BackPack[]</text>
+
+          <rect x="690" y="48" width="232" height="54" rx="8" fill="var(--bg-elev)" stroke="#34d399" stroke-width="1.3"/>
+          <text x="704" y="69" font-size="13" font-weight="700" class="svg-mono">URPGObject (UDataAsset)</text>
+          <text x="704" y="88" font-size="11" class="svg-muted">Icon · ERPGItemType (Bitflags)</text>
+
+          <line x1="253" y1="75" x2="293" y2="75" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="645" y1="75" x2="688" y2="75" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+
+          <!-- Layer 2: HUD Coordinator -->
+          <rect x="20" y="136" width="625" height="84" rx="12" fill="rgba(129,140,248,0.08)" stroke="#818cf8" stroke-width="1.4" stroke-dasharray="6 4"/>
+          <text x="36" y="157" font-size="11.5" font-weight="700" fill="#818cf8" letter-spacing="0.06em">LAYER 2 · HUD MEDIATOR / ORCHESTRATION</text>
+
+          <rect x="38" y="166" width="590" height="42" rx="8" fill="var(--bg-elev)" stroke="#818cf8" stroke-width="1.5"/>
+          <text x="54" y="186" font-size="13" font-weight="700" class="svg-mono">UGameHUD</text>
+          <text x="150" y="186" font-size="11.5" class="svg-muted">TWeakObjectPtr&lt;ADragAndDropCharacter&gt; · Binds Belt, BackPack, EquipScreen</text>
+          <text x="54" y="201" font-size="11" class="svg-muted">Subscribes to OnDoubleClick delegates for cross-container transfers &amp; equipping</text>
+
+          <!-- Standalone Navigation Box -->
+          <rect x="665" y="136" width="275" height="202" rx="12" fill="rgba(244,114,182,0.07)" stroke="#f472b6" stroke-width="1.4" stroke-dasharray="6 4"/>
+          <text x="680" y="157" font-size="11.5" font-weight="700" fill="#f472b6" letter-spacing="0.06em">AUXILIARY · TAB NAVIGATION</text>
+
+          <rect x="683" y="170" width="240" height="58" rx="8" fill="var(--bg-elev)" stroke="#f472b6" stroke-width="1.4"/>
+          <text x="698" y="191" font-size="13" font-weight="700" class="svg-mono">UTabs</text>
+          <text x="698" y="208" font-size="11" class="svg-muted">Clones Prefab per Names[]</text>
+          <text x="698" y="221" font-size="11" class="svg-muted">Broadcasts OnTabSelected(FString)</text>
+
+          <rect x="683" y="258" width="240" height="62" rx="8" fill="var(--bg-elev)" stroke="#f472b6" stroke-width="1.4"/>
+          <text x="698" y="279" font-size="13" font-weight="700" class="svg-mono">UTabButton</text>
+          <text x="698" y="296" font-size="11" class="svg-muted">UButton + UTextBlock + Select Anim</text>
+          <text x="698" y="309" font-size="11" class="svg-muted">Calls ParentTabs-&gt;OnTabClicked(this)</text>
+
+          <line x1="803" y1="228" x2="803" y2="255" stroke="#f472b6" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+
+          <!-- Layer 3: Containers -->
+          <rect x="20" y="240" width="625" height="98" rx="12" fill="rgba(52,211,153,0.07)" stroke="#34d399" stroke-width="1.4" stroke-dasharray="6 4"/>
+          <text x="36" y="261" font-size="11.5" font-weight="700" fill="#34d399" letter-spacing="0.06em">LAYER 3 · CONTAINER IMPLEMENTATIONS (implements IDDContainer)</text>
+
+          <rect x="38" y="272" width="286" height="54" rx="8" fill="var(--bg-elev)" stroke="#34d399" stroke-width="1.4"/>
+          <text x="52" y="293" font-size="13" font-weight="700" class="svg-mono">URPGObjectArrayUI</text>
+          <text x="52" y="311" font-size="11" class="svg-muted">BackPack / Belt / Palette · AllowedTypes mask</text>
+
+          <rect x="342" y="272" width="286" height="54" rx="8" fill="var(--bg-elev)" stroke="#34d399" stroke-width="1.4"/>
+          <text x="356" y="293" font-size="13" font-weight="700" class="svg-mono">URPGEquipScreen</text>
+          <text x="356" y="311" font-size="11" class="svg-muted">HelmetSlot(0) · WeaponSlot(1) · ScrollSlot(2)</text>
+
+          <!-- Layer 4: Drag & Drop Primitives -->
+          <rect x="20" y="358" width="920" height="96" rx="12" fill="rgba(251,191,36,0.07)" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="6 4"/>
+          <text x="36" y="379" font-size="11.5" font-weight="700" fill="#fbbf24" letter-spacing="0.06em">LAYER 4 · SLOT &amp; DRAG-AND-DROP INTERACTION PRIMITIVES (Slate / UMG)</text>
+
+          <rect x="38" y="390" width="230" height="52" rx="8" fill="var(--bg-elev)" stroke="#fbbf24" stroke-width="1.4"/>
+          <text x="52" y="410" font-size="13" font-weight="700" class="svg-mono">IDDContainer</text>
+          <text x="52" y="428" font-size="11" class="svg-muted">CanDrop · Drop · IsReadOnly · OnDblClick</text>
+
+          <rect x="298" y="390" width="215" height="52" rx="8" fill="var(--bg-elev)" stroke="#fbbf24" stroke-width="1.4"/>
+          <text x="312" y="410" font-size="13" font-weight="700" class="svg-mono">UDDSlot</text>
+          <text x="312" y="428" font-size="11" class="svg-muted">Drop Target · Animations · Swap</text>
+
+          <rect x="543" y="390" width="175" height="52" rx="8" fill="var(--bg-elev)" stroke="#fbbf24" stroke-width="1.4"/>
+          <text x="557" y="410" font-size="13" font-weight="700" class="svg-mono">URPGObjectUI</text>
+          <text x="557" y="428" font-size="11" class="svg-muted">Icon · Name · DblClick</text>
+
+          <rect x="748" y="390" width="175" height="52" rx="8" fill="var(--bg-elev)" stroke="#fbbf24" stroke-width="1.4"/>
+          <text x="760" y="410" font-size="13" font-weight="700" class="svg-mono">UDragRPGObjectUI</text>
+          <text x="760" y="428" font-size="11" class="svg-muted">Drag Source · EndDrag</text>
+
+          <!-- Cross-layer arrows -->
+          <line x1="420" y1="166" x2="420" y2="104" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="180" y1="208" x2="180" y2="270" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="485" y1="208" x2="485" y2="270" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="150" y1="326" x2="150" y2="388" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+          <line x1="410" y1="326" x2="410" y2="388" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+          <line x1="298" y1="416" x2="270" y2="416" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="513" y1="416" x2="541" y2="416" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="748" y1="416" x2="720" y2="416" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow)"/>
+        </svg>
+        <div class="diagram-caption">Figure 1 — Four-layer architecture of the <code>DragAndDrop</code> C++ module and its auxiliary Tab Navigation subsystem.</div>
+      </div>
+
+      <h3>Key Architectural Patterns</h3>
+      <div class="grid-3">
+        <div class="card">
+          <h4>1. Strategy / Polymorphic Container</h4>
+          <p style="font-size:13.5px; color:var(--text-muted);">
+            <code>UDDSlot</code> never hardcodes knowledge of backpacks, belts, or equipment screens. Instead, it delegates
+            acceptance rules (<code>CanDrop</code>), mutation commits (<code>Drop</code>), read-only checks (<code>IsReadOnly</code>),
+            and double-clicks (<code>OnDoubleClicked</code>) to its owning <code>IDDContainer*</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h4>2. Mediator Pattern (<code>UGameHUD</code>)</h4>
+          <p style="font-size:13.5px; color:var(--text-muted);">
+            Containers do not reference each other. Cross-container business rules (e.g., double-clicking a potion in
+            <code>BackPack</code> moves it to the first free slot in <code>Belt</code>; double-clicking armor swaps with
+            <code>EquipScreen</code>) are centralized inside <code>UGameHUD</code> via dynamic multicast delegates.
+          </p>
+        </div>
+        <div class="card">
+          <h4>3. Prefab Duplication Pattern</h4>
+          <p style="font-size:13.5px; color:var(--text-muted);">
+            Both <code>URPGObjectArrayUI</code> and <code>UTabs</code> take a designer-configured child widget (<code>Prefab</code>)
+            inside a <code>UPanelWidget* Container</code>, clone it at runtime via <code>DuplicateObject&lt;T&gt;(Prefab, Container)</code>,
+            and collapse the original template (<code>ESlateVisibility::Collapsed</code>).
+          </p>
+        </div>
+        <div class="card">
+          <h4>4. Bidirectional Swap Validation</h4>
+          <p style="font-size:13.5px; color:var(--text-muted);">
+            Because dropping onto an occupied slot performs a swap, <code>UDDSlot</code> validates
+            <code>CanDrop(objTheirs) &amp;&amp; sourceSlot-&gt;CanDrop(objMine)</code> on both drag-enter and drop, preventing
+            illegal reverse-swaps (e.g., putting a Sword into a Potion-only Belt).
+          </p>
+        </div>
+        <div class="card">
+          <h4>5. Self-Visual Dragging</h4>
+          <p style="font-size:13.5px; color:var(--text-muted);">
+            <code>UDragRPGObjectUI</code> sets <code>DragWidget-&gt;DefaultDragVisual = this</code> rather than instantiating a
+            separate preview widget. For writable containers, it temporarily removes itself from its parent panel and sets
+            <code>HitTestInvisible</code> until <code>EndDrag()</code> re-attaches it.
+          </p>
+        </div>
+        <div class="card">
+          <h4>6. Read-Only Palette Semantics</h4>
+          <p style="font-size:13.5px; color:var(--text-muted);">
+            Setting <code>URPGObjectArrayUI::ReadOnly = true</code> turns an array into an infinite item spawner / palette:
+            dragging leaves the original widget attached, <code>CanDrop</code> returns <code>true</code>, and <code>Drop</code>
+            ignores incoming writes so the palette never mutates.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: CLASS HIERARCHY & FILES -->
+    <section id="sec-uml">
+      <h2><span class="sec-num">04</span> Class Hierarchy &amp; File Inventory</h2>
+
+      <!-- INLINE SVG: CLASS DIAGRAM -->
+      <div class="diagram-box">
+        <svg class="arch-svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-label="C++ Class Inheritance and Association Diagram">
+          <defs>
+            <marker id="inherit" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+              <path d="M 1 1 L 11 6 L 1 11 z" fill="var(--bg-card)" stroke="#38bdf8" stroke-width="1.5"/>
+            </marker>
+            <marker id="impl" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+              <path d="M 1 1 L 11 6 L 1 11 z" fill="var(--bg-card)" stroke="#34d399" stroke-width="1.5"/>
+            </marker>
+            <marker id="assoc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+            </marker>
+          </defs>
+
+          <!-- Unreal Engine Base Classes Row -->
+          <rect x="20" y="18" width="145" height="36" rx="6" fill="rgba(148,163,184,0.12)" stroke="#64748b" stroke-width="1.2"/>
+          <text x="92" y="40" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">AGameModeBase</text>
+
+          <rect x="185" y="18" width="130" height="36" rx="6" fill="rgba(148,163,184,0.12)" stroke="#64748b" stroke-width="1.2"/>
+          <text x="250" y="40" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">ACharacter</text>
+
+          <rect x="335" y="18" width="130" height="36" rx="6" fill="rgba(148,163,184,0.12)" stroke="#64748b" stroke-width="1.2"/>
+          <text x="400" y="40" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UDataAsset</text>
+
+          <rect x="530" y="18" width="210" height="36" rx="6" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1.4"/>
+          <text x="635" y="40" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UUserWidget</text>
+
+          <rect x="780" y="18" width="160" height="36" rx="6" fill="rgba(52,211,153,0.14)" stroke="#34d399" stroke-width="1.4" stroke-dasharray="4 3"/>
+          <text x="860" y="34" text-anchor="middle" font-size="10" fill="#34d399">&laquo;C++ interface&raquo;</text>
+          <text x="860" y="48" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">IDDContainer</text>
+
+          <!-- Concrete Gameplay Classes -->
+          <rect x="15" y="96" width="155" height="44" rx="8" fill="var(--bg-elev)" stroke="#38bdf8" stroke-width="1.3"/>
+          <text x="92" y="122" text-anchor="middle" font-size="11.5" font-weight="700" class="svg-mono">ADragAndDropGameMode</text>
+
+          <rect x="180" y="96" width="165" height="66" rx="8" fill="var(--bg-elev)" stroke="#38bdf8" stroke-width="1.3"/>
+          <text x="262" y="116" text-anchor="middle" font-size="11.5" font-weight="700" class="svg-mono">ADragAndDropCharacter</text>
+          <text x="262" y="133" text-anchor="middle" font-size="10.5" class="svg-muted">Equipped* (x3)</text>
+          <text x="262" y="149" text-anchor="middle" font-size="10.5" class="svg-muted">Belt[], BackPack[]</text>
+
+          <rect x="358" y="96" width="128" height="66" rx="8" fill="var(--bg-elev)" stroke="#38bdf8" stroke-width="1.3"/>
+          <text x="422" y="116" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">URPGObject</text>
+          <text x="422" y="134" text-anchor="middle" font-size="10.5" class="svg-muted">UTexture2D* Icon</text>
+          <text x="422" y="149" text-anchor="middle" font-size="10.5" class="svg-muted">ERPGItemType</text>
+
+          <!-- Concrete UUserWidget Row 1 -->
+          <rect x="505" y="116" width="125" height="54" rx="8" fill="var(--bg-elev)" stroke="#818cf8" stroke-width="1.4"/>
+          <text x="567" y="138" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UGameHUD</text>
+          <text x="567" y="155" text-anchor="middle" font-size="10.5" class="svg-muted">Belt · BackPack · Equip</text>
+
+          <rect x="646" y="116" width="144" height="54" rx="8" fill="var(--bg-elev)" stroke="#34d399" stroke-width="1.4"/>
+          <text x="718" y="138" text-anchor="middle" font-size="11.5" font-weight="700" class="svg-mono">URPGObjectArrayUI</text>
+          <text x="718" y="155" font-size="10.5" text-anchor="middle" class="svg-muted">AllowedTypes · ReadOnly</text>
+
+          <rect x="804" y="116" width="140" height="54" rx="8" fill="var(--bg-elev)" stroke="#34d399" stroke-width="1.4"/>
+          <text x="874" y="138" text-anchor="middle" font-size="11.5" font-weight="700" class="svg-mono">URPGEquipScreen</text>
+          <text x="874" y="155" text-anchor="middle" font-size="10.5" class="svg-muted">Helmet/Weapon/Scroll</text>
+
+          <!-- Concrete UUserWidget Row 2 -->
+          <rect x="190" y="246" width="140" height="54" rx="8" fill="var(--bg-elev)" stroke="#f472b6" stroke-width="1.4"/>
+          <text x="260" y="268" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UTabs</text>
+          <text x="260" y="285" text-anchor="middle" font-size="10.5" class="svg-muted">Names[] · OnTabSelected</text>
+
+          <rect x="355" y="246" width="140" height="54" rx="8" fill="var(--bg-elev)" stroke="#f472b6" stroke-width="1.4"/>
+          <text x="425" y="268" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UTabButton</text>
+          <text x="425" y="285" text-anchor="middle" font-size="10.5" class="svg-muted">Name · Button · Select</text>
+
+          <rect x="525" y="246" width="155" height="54" rx="8" fill="var(--bg-elev)" stroke="#fbbf24" stroke-width="1.4"/>
+          <text x="602" y="268" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UDDSlot</text>
+          <text x="602" y="285" text-anchor="middle" font-size="10.5" class="svg-muted">Object · Open/Close Anim</text>
+
+          <rect x="720" y="246" width="180" height="54" rx="8" fill="var(--bg-elev)" stroke="#fbbf24" stroke-width="1.4"/>
+          <text x="810" y="268" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">URPGObjectUI</text>
+          <text x="810" y="285" text-anchor="middle" font-size="10.5" class="svg-muted">Icon · Name · DblClick</text>
+
+          <!-- Subclass Row 3 -->
+          <rect x="720" y="346" width="180" height="58" rx="8" fill="var(--bg-elev)" stroke="#fbbf24" stroke-width="1.6"/>
+          <text x="810" y="368" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UDragRPGObjectUI</text>
+          <text x="810" y="385" text-anchor="middle" font-size="10.5" class="svg-muted">DetectDrag · EndDrag · Restore</text>
+
+          <!-- Inheritance Arrows -->
+          <line x1="92" y1="96" x2="92" y2="56" stroke="#38bdf8" stroke-width="1.3" marker-end="url(#inherit)"/>
+          <line x1="250" y1="96" x2="250" y2="56" stroke="#38bdf8" stroke-width="1.3" marker-end="url(#inherit)"/>
+          <line x1="400" y1="96" x2="400" y2="56" stroke="#38bdf8" stroke-width="1.3" marker-end="url(#inherit)"/>
+
+          <!-- UUserWidget bus -->
+          <path d="M 567 116 L 567 80 L 635 80 L 635 56" fill="none" stroke="#38bdf8" stroke-width="1.3" marker-end="url(#inherit)"/>
+          <path d="M 718 116 L 718 80 L 635 80" fill="none" stroke="#38bdf8" stroke-width="1.3"/>
+          <path d="M 835 116 L 835 80 L 635 80" fill="none" stroke="#38bdf8" stroke-width="1.3"/>
+          <!-- Lower widgets to UUserWidget bus -->
+          <path d="M 602 246 L 602 212 L 635 212 L 635 80" fill="none" stroke="#38bdf8" stroke-width="1.1" opacity="0.65"/>
+          <path d="M 810 246 L 810 212 L 635 212" fill="none" stroke="#38bdf8" stroke-width="1.1" opacity="0.65"/>
+          <path d="M 260 246 L 260 212 L 635 212" fill="none" stroke="#38bdf8" stroke-width="1.1" opacity="0.65"/>
+          <path d="M 425 246 L 425 212" fill="none" stroke="#38bdf8" stroke-width="1.1" opacity="0.65"/>
+
+          <!-- UDragRPGObjectUI inherits URPGObjectUI -->
+          <line x1="810" y1="346" x2="810" y2="303" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#inherit)"/>
+
+          <!-- IDDContainer implementations (dashed green) -->
+          <path d="M 755 116 L 755 90 L 860 90 L 860 56" fill="none" stroke="#34d399" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#impl)"/>
+          <path d="M 885 116 L 885 90 L 860 90" fill="none" stroke="#34d399" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+          <!-- Associations -->
+          <line x1="345" y1="129" x2="356" y2="129" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#assoc)"/>
+          <line x1="680" y1="273" x2="718" y2="273" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#assoc)"/>
+          <line x1="330" y1="273" x2="353" y2="273" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#assoc)"/>
+
+          <!-- Legend -->
+          <rect x="20" y="346" width="660" height="72" rx="8" fill="var(--bg-code)" stroke="#243047" stroke-width="1"/>
+          <text x="36" y="368" font-size="11.5" font-weight="700" class="svg-muted">LEGEND</text>
+          <line x1="36" y1="392" x2="80" y2="392" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#inherit)"/>
+          <text x="90" y="396" font-size="11.5" class="svg-muted">Public C++ Inheritance</text>
+          <line x1="245" y1="392" x2="290" y2="392" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#impl)"/>
+          <text x="300" y="396" font-size="11.5" class="svg-muted">Implements IDDContainer</text>
+          <line x1="470" y1="392" x2="515" y2="392" stroke="#94a3b8" stroke-width="1.3" marker-end="url(#assoc)"/>
+          <text x="525" y="396" font-size="11.5" class="svg-muted">Composition / Reference</text>
+        </svg>
+        <div class="diagram-caption">Figure 2 — Complete C++ inheritance hierarchy and interface implementation graph across the <code>DragAndDrop</code> module.</div>
+      </div>
+
+      <h3>Source File Inventory</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>File Path (under <code>Source/DragAndDrop/</code>)</th>
+              <th>Primary Symbols</th>
+              <th>Lines (H / CPP)</th>
+              <th>Layer</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>DragAndDrop.{h,cpp}</code></td><td>Primary module registration macro</td><td>5 / 7</td><td><span class="badge b-blue">Module</span></td></tr>
+            <tr><td><code>DragAndDropGameMode.{h,cpp}</code></td><td><code>ADragAndDropGameMode</code></td><td>19 / 15</td><td><span class="badge b-blue">Gameplay</span></td></tr>
+            <tr><td><code>DragAndDropCharacter.{h,cpp}</code></td><td><code>ADragAndDropCharacter</code></td><td>78 / 129</td><td><span class="badge b-blue">Gameplay</span></td></tr>
+            <tr><td><code>RPGObject.{h,cpp}</code></td><td><code>ERPGItemType</code>, <code>URPGObject</code></td><td>33 / 5</td><td><span class="badge b-blue">Data Model</span></td></tr>
+            <tr><td><code>UI/DDSlot.{h,cpp}</code></td><td><code>IDDContainer</code>, <code>UDDSlot</code></td><td>54 / 92</td><td><span class="badge b-amber">Drag &amp; Drop</span></td></tr>
+            <tr><td><code>UI/RPGObjectUI.{h,cpp}</code></td><td><code>URPGObjectUI</code></td><td>32 / 29</td><td><span class="badge b-amber">Drag &amp; Drop</span></td></tr>
+            <tr><td><code>UI/DragRPGObjectUI.{h,cpp}</code></td><td><code>UDragRPGObjectUI</code></td><td>33 / 70</td><td><span class="badge b-amber">Drag &amp; Drop</span></td></tr>
+            <tr><td><code>UI/RPGObjectArrayUI.{h,cpp}</code></td><td><code>URPGObjectArrayUI</code></td><td>50 / 80</td><td><span class="badge b-green">Container</span></td></tr>
+            <tr><td><code>UI/RPGEquipScreen.{h,cpp}</code></td><td><code>URPGEquipScreen</code></td><td>43 / 82</td><td><span class="badge b-green">Container</span></td></tr>
+            <tr><td><code>UI/GameHUD.{h,cpp}</code></td><td><code>UGameHUD</code></td><td>43 / 114</td><td><span class="badge b-purple">Mediator</span></td></tr>
+            <tr><td><code>UI/Tabs.{h,cpp}</code></td><td><code>UTabs</code></td><td>40 / 41</td><td><span class="badge b-pink">Navigation</span></td></tr>
+            <tr><td><code>UI/TabButton.{h,cpp}</code></td><td><code>UTabButton</code></td><td>44 / 40</td><td><span class="badge b-pink">Navigation</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 5: DETAILED C++ CLASS SPECIFICATIONS -->
+    <section id="sec-specs">
+      <h2><span class="sec-num">05</span> Detailed C++ Component &amp; Class Specifications</h2>
+      <p>
+        Filter or search below to inspect exact properties, methods, delegates, and runtime responsibilities for every C++ type in the codebase.
+      </p>
+
+      <div class="toolbar no-print">
+        <div class="filter-pills" id="layerFilters">
+          <button class="pill active" data-layer="all">All (11)</button>
+          <button class="pill" data-layer="core">Gameplay &amp; Data</button>
+          <button class="pill" data-layer="dnd">Drag &amp; Drop</button>
+          <button class="pill" data-layer="container">Containers &amp; HUD</button>
+          <button class="pill" data-layer="nav">Tab Navigation</button>
+        </div>
+        <input class="search-input" id="classSearch" type="search" placeholder="Search class, method, property..." />
+      </div>
+
+      <div id="classList">
+
+        <!-- ADragAndDropGameMode -->
+        <article class="class-card" data-layer="core">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-blue">Gameplay</span>
+              <span class="class-name">ADragAndDropGameMode</span>
+              <span class="class-inherits">: public AGameModeBase</span>
+            </div>
+            <div class="class-files">DragAndDropGameMode.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Minimal game mode configured as <code>GlobalDefaultGameMode</code>. Resolves the Blueprinted player pawn class on construction.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>Methods &amp; Specifiers</h5>
+                <ul class="member-list">
+                  <li><code>UCLASS(minimalapi)</code></li>
+                  <li><code>ADragAndDropGameMode()</code> — Uses <code>ConstructorHelpers::FClassFinder&lt;APawn&gt;</code> on <code>/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter</code> and assigns <code>DefaultPawnClass</code> if found.</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Design Notes</h5>
+                <ul class="member-list">
+                  <li>HUD instantiation (<code>BP_GameHUD</code>) and calling <code>UGameHUD::SetCharacter</code> are handled in Blueprint rather than C++.</li>
+                  <li>Hardcoded content path makes renaming <code>BP_ThirdPersonCharacter</code> brittle unless migrated to a Blueprint GameMode override.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- ADragAndDropCharacter -->
+        <article class="class-card" data-layer="core">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-blue">Gameplay</span>
+              <span class="class-name">ADragAndDropCharacter</span>
+              <span class="class-inherits">: public ACharacter</span>
+            </div>
+            <div class="class-files">DragAndDropCharacter.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Standard third-person character using Unreal Enhanced Input, extended to serve as the authoritative runtime data owner for equipped gear, quick-use belt, and backpack storage.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>RPG Inventory Properties (<code>Category=RPG</code>)</h5>
+                <ul class="member-list">
+                  <li><code>URPGObject* EquippedHelmet</code> <span class="badge b-blue">BP RW / EditAnywhere</span></li>
+                  <li><code>URPGObject* EquippedWeapon</code> <span class="badge b-blue">BP RW / EditAnywhere</span></li>
+                  <li><code>URPGObject* EquippedScroll</code> <span class="badge b-blue">BP RW / EditAnywhere</span></li>
+                  <li><code>TArray&lt;URPGObject*&gt; Belt</code> <span class="badge b-blue">BP RW / EditAnywhere</span></li>
+                  <li><code>TArray&lt;URPGObject*&gt; BackPack</code> <span class="badge b-blue">BP RW / EditAnywhere</span></li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Camera, Input &amp; Methods</h5>
+                <ul class="member-list">
+                  <li><code>USpringArmComponent* CameraBoom</code> (arm length 400, pawn control rotation)</li>
+                  <li><code>UCameraComponent* FollowCamera</code> (attached to boom socket)</li>
+                  <li><code>UInputMappingContext* DefaultMappingContext</code>; <code>JumpAction</code>, <code>MoveAction</code>, <code>LookAction</code></li>
+                  <li><code>BeginPlay()</code> — Registers <code>DefaultMappingContext</code> (priority 0) with <code>UEnhancedInputLocalPlayerSubsystem</code>.</li>
+                  <li><code>SetupPlayerInputComponent()</code> — Binds Jump/StopJumping, <code>Move()</code> (yaw-aligned XZ), and <code>Look()</code> (yaw/pitch).</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- URPGObject & ERPGItemType -->
+        <article class="class-card" data-layer="core">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-blue">Data Model</span>
+              <span class="class-name">URPGObject &amp; ERPGItemType</span>
+              <span class="class-inherits">: public UDataAsset</span>
+            </div>
+            <div class="class-files">RPGObject.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Lightweight data asset representing an RPG item definition. Uses a power-of-two bitflag enum so container widgets can express multi-type acceptance rules in a single <code>uint8</code> mask.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5><code>ERPGItemType</code> (Unscoped Bitflag <code>UENUM</code>)</h5>
+                <ul class="member-list">
+                  <li><code>None = 0</code> (<code>UMETA(Hidden)</code>) — <code>0b0000</code></li>
+                  <li><code>Potion = 1</code> — <code>0b0001</code></li>
+                  <li><code>Helmet = 2</code> — <code>0b0010</code></li>
+                  <li><code>Weapon = 4</code> — <code>0b0100</code></li>
+                  <li><code>Scroll = 8</code> — <code>0b1000</code></li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5><code>URPGObject</code> Properties</h5>
+                <ul class="member-list">
+                  <li><code>UTexture2D* Icon</code> — Visual texture bound to <code>URPGObjectUI::Icon</code>.</li>
+                  <li><code>TEnumAsByte&lt;ERPGItemType&gt; ItemType</code> — Single item category flag evaluated by containers and HUD double-click dispatch.</li>
+                  <li><em>Note:</em> Item display name is derived directly from <code>UObject::GetName()</code> (asset name) in <code>URPGObjectUI::SetObject</code> rather than a localized <code>FText DisplayName</code> property.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- INTERACTIVE BITMASK CALCULATOR -->
+        <div class="sim-panel no-print">
+          <div class="sim-header">
+            <div class="sim-title">Interactive Tool — <code>ERPGItemType</code> / <code>URPGObjectArrayUI::AllowedTypes</code> Bitmask Calculator</div>
+            <span class="badge b-blue">(type &amp; AllowedTypes) != 0</span>
+          </div>
+          <p style="font-size:13.5px; color:var(--text-muted); margin-bottom:12px;">
+            Because <code>URPGObjectArrayUI::AllowedTypes</code> is a plain <code>uint8</code> property (without <code>BitmaskEnum</code> metadata),
+            use this calculator to verify the exact decimal value required in the Unreal Editor Details panel.
+          </p>
+          <div class="check-group">
+            <label class="check-chip"><input type="checkbox" class="bit-cb" value="1" checked /> Potion (1 / 0x01)</label>
+            <label class="check-chip"><input type="checkbox" class="bit-cb" value="2" checked /> Helmet (2 / 0x02)</label>
+            <label class="check-chip"><input type="checkbox" class="bit-cb" value="4" checked /> Weapon (4 / 0x04)</label>
+            <label class="check-chip"><input type="checkbox" class="bit-cb" value="8" checked /> Scroll (8 / 0x08)</label>
+          </div>
+          <div class="bit-readout">
+            <div class="bit-cell"><div class="lbl">Editor uint8 Value</div><div class="val" id="bitDec">15</div></div>
+            <div class="bit-cell"><div class="lbl">Binary (4-bit)</div><div class="val" id="bitBin">0b1111</div></div>
+            <div class="bit-cell"><div class="lbl">Hexadecimal</div><div class="val" id="bitHex">0x0F</div></div>
+            <div class="bit-cell"><div class="lbl">Typical Preset</div><div class="val" id="bitPreset" style="font-size:13.5px;">Backpack (All Items)</div></div>
+          </div>
+        </div>
+
+        <!-- IDDContainer -->
+        <article class="class-card" data-layer="dnd">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-amber">Interface</span>
+              <span class="class-name">IDDContainer</span>
+              <span class="class-inherits">Pure Virtual C++ Interface</span>
+            </div>
+            <div class="class-files">UI/DDSlot.h (lines 8–15)</div>
+          </div>
+          <div class="class-body">
+            <p>Decouples <code>UDDSlot</code> from concrete inventory containers. Implemented by <code>URPGObjectArrayUI</code> and <code>URPGEquipScreen</code>.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>Pure Virtual Contract</h5>
+                <ul class="member-list">
+                  <li><code>virtual bool CanDrop(UDDSlot* slot, URPGObject* obj) = 0</code> — Validates whether <code>slot</code> may receive <code>obj</code> (including <code>nullptr</code>).</li>
+                  <li><code>virtual void Drop(UDDSlot* slot, URPGObject* obj) = 0</code> — Commits the new item pointer to the underlying model after a valid drop.</li>
+                  <li><code>virtual bool IsReadOnly() = 0</code> — True for non-mutable palettes; suppresses visual removal and writes.</li>
+                  <li><code>virtual void OnDoubleClicked(int index) = 0</code> — Receives slot-indexed double-click notifications from <code>URPGObjectUI</code>.</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Tradeoffs</h5>
+                <ul class="member-list">
+                  <li>Lightweight with zero UObject/UHT boilerplate.</li>
+                  <li>Cannot be exposed to Blueprints or stored in <code>TScriptInterface&lt;IDDContainer&gt;</code>; lacks a <code>virtual ~IDDContainer() = default</code>.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- UDDSlot -->
+        <article class="class-card" data-layer="dnd">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-amber">Drag &amp; Drop</span>
+              <span class="class-name">UDDSlot</span>
+              <span class="class-inherits">: public UUserWidget</span>
+            </div>
+            <div class="class-files">UI/DDSlot.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Drop-target container widget representing one logical slot. Bridges Slate drag events to <code>IDDContainer</code> validation, performs bidirectional item swaps, and drives hover feedback animations.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>Bindings &amp; Fields</h5>
+                <ul class="member-list">
+                  <li><code>URPGObjectUI* Object</code> <span class="badge b-purple">BindWidget</span> — Child item presenter (wired with <code>Object-&gt;ParentSlot = this</code> in <code>NativeConstruct</code>).</li>
+                  <li><code>UWidgetAnimation* OpenToDrop</code> <span class="badge b-green">BindWidgetAnimOptional</span></li>
+                  <li><code>UWidgetAnimation* CloseVsDrop</code> <span class="badge b-red">BindWidgetAnimOptional</span></li>
+                  <li><code>int Index</code> — 0-based slot index assigned by parent container.</li>
+                  <li><code>IDDContainer* ParentContainer</code> — Non-owning raw pointer to container.</li>
+                  <li><code>UWidgetAnimation* LastAnimation</code> — Tracks active hover animation for reversal.</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Key Methods</h5>
+                <ul class="member-list">
+                  <li><code>NativeOnDragEnter(...)</code> — Casts <code>InOperation-&gt;Payload</code> to <code>UDDSlot*</code>, tests <code>CanDrop(objTheirs) &amp;&amp; sourceSlot-&gt;CanDrop(objMine)</code>, plays <code>OpenToDrop</code> or <code>CloseVsDrop</code>.</li>
+                  <li><code>NativeOnDragLeave(...)</code> — Reverses <code>LastAnimation</code> from time <code>1.0f</code> and clears it.</li>
+                  <li><code>NativeOnDrop(...)</code> — Re-verifies 2-way <code>CanDrop</code>; if valid, calls <code>sourceSlot-&gt;SetObject(objMine)</code>, <code>SetObject(objTheirs)</code>, and <code>dragObjectUI-&gt;EndDrag()</code>. Reverses hover animation.</li>
+                  <li><code>SetObject(URPGObject*)</code> — Updates UI unless <code>ParentContainer-&gt;IsReadOnly()</code>, then calls <code>ParentContainer-&gt;Drop(this, obj)</code>.</li>
+                  <li><code>CanDrop(URPGObject*)</code> — Returns <code>true</code> if unbound or delegates to <code>ParentContainer-&gt;CanDrop</code>.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- URPGObjectUI -->
+        <article class="class-card" data-layer="dnd">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-amber">Drag &amp; Drop</span>
+              <span class="class-name">URPGObjectUI</span>
+              <span class="class-inherits">: public UUserWidget</span>
+            </div>
+            <div class="class-files">UI/RPGObjectUI.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Visual item presentation widget displaying an item's texture icon and asset name, while handling empty-slot hiding and double-click bubbling.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>Bindings &amp; Fields</h5>
+                <ul class="member-list">
+                  <li><code>UImage* Icon</code> <span class="badge b-purple">BindWidget</span></li>
+                  <li><code>UTextBlock* Name</code> <span class="badge b-purple">BindWidget</span></li>
+                  <li><code>UDDSlot* ParentSlot</code> — Back-pointer set by <code>UDDSlot::NativeConstruct</code>.</li>
+                  <li><code>URPGObject* Obj</code> — Live pointer to currently displayed item (<code>nullptr</code> when empty).</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Key Methods</h5>
+                <ul class="member-list">
+                  <li><code>SetObject(URPGObject* obj)</code> — Sets <code>Name</code> to <code>obj-&gt;GetName()</code> and <code>Icon</code> brush to <code>obj-&gt;Icon</code> when non-null; toggles visibility between <code>Hidden</code> (empty) and <code>Visible</code> (occupied); stores <code>Obj</code>.</li>
+                  <li><code>GetObj() const</code> — Accessor returning <code>Obj</code>.</li>
+                  <li><code>NativeOnMouseButtonDoubleClick(...)</code> — Forwards <code>ParentSlot-&gt;Index</code> to <code>ParentSlot-&gt;ParentContainer-&gt;OnDoubleClicked(...)</code>.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- UDragRPGObjectUI -->
+        <article class="class-card" data-layer="dnd">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-amber">Drag &amp; Drop</span>
+              <span class="class-name">UDragRPGObjectUI</span>
+              <span class="class-inherits">: public URPGObjectUI</span>
+            </div>
+            <div class="class-files">UI/DragRPGObjectUI.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Extends <code>URPGObjectUI</code> with Slate drag-source capabilities, visual reparenting lifecycle, drag cancellation recovery, and mouse cursor restoration.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>Fields &amp; Lifecycle Overrides</h5>
+                <ul class="member-list">
+                  <li><code>UPanelWidget* ParentContainer</code> — Cached via <code>GetParent()</code> in <code>NativeConstruct()</code> for post-drag re-attachment.</li>
+                  <li><code>NativeOnMouseButtonDown(...)</code> — Calls <code>UWidgetBlueprintLibrary::DetectDragIfPressed(InMouseEvent, this, EKeys::LeftMouseButton)</code>.</li>
+                  <li><code>NativeOnDragDetected(...)</code> — Creates <code>UDragDropOperation</code> with <code>DefaultDragVisual = this</code>, <code>Pivot = EDragPivot::MouseDown</code>, <code>Payload = ParentSlot</code>. If writable, sets <code>HitTestInvisible</code> and calls <code>RemoveFromParent()</code>.</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Completion &amp; Cancellation</h5>
+                <ul class="member-list">
+                  <li><code>NativeOnDragCancelled(...)</code> — Calls <code>EndDrag()</code> and restores <code>SetVisibility(ESlateVisibility::Visible)</code>.</li>
+                  <li><code>EndDrag()</code> — Re-adds <code>this</code> to <code>ParentContainer</code> and invokes <code>RestoreMouse(GetWorld())</code>.</li>
+                  <li><code>static RestoreMouse(UWorld*)</code> — Fetches first local <code>APlayerController</code> via <code>GEngine</code>, sets <code>SetShowMouseCursor(true)</code> and <code>CurrentMouseCursor = EMouseCursor::Default</code> (works around UE cursor lock/hide quirk after UMG drag).</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- URPGObjectArrayUI -->
+        <article class="class-card" data-layer="container">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-green">Container</span>
+              <span class="class-name">URPGObjectArrayUI</span>
+              <span class="class-inherits">: public UUserWidget, public IDDContainer</span>
+            </div>
+            <div class="class-files">UI/RPGObjectArrayUI.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Dynamic array/grid container widget bound directly to a <code>TArray&lt;URPGObject*&gt;*</code> (used for both <code>BackPack</code> and <code>Belt</code>, plus optional read-only palettes).</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>Bindings, Config &amp; State</h5>
+                <ul class="member-list">
+                  <li><code>UPanelWidget* Container</code> <span class="badge b-purple">BindWidget</span> — Accepts HorizontalBox, WrapBox, or GridPanel.</li>
+                  <li><code>UDDSlot* Prefab</code> <span class="badge b-purple">BindWidget</span> — Cloned per array element, then collapsed.</li>
+                  <li><code>uint8 AllowedTypes</code> — Bitmask tested against <code>ERPGItemType</code>.</li>
+                  <li><code>bool ReadOnly = false</code> — Palette mode toggle.</li>
+                  <li><code>FOnDoubleClick OnDoubleClick</code> — Dynamic multicast delegate (<code>int index</code>).</li>
+                  <li><code>TArray&lt;URPGObject*&gt;* Objects</code>; <code>TArray&lt;UDDSlot*&gt; Slots</code>.</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Key Methods</h5>
+                <ul class="member-list">
+                  <li><code>SetObjects(TArray&lt;URPGObject*&gt;*)</code> — Stores pointer and invokes <code>CreateSlots()</code>.</li>
+                  <li><code>CreateSlots()</code> — Duplicates <code>Prefab</code> for each array element, binds <code>Index</code> and <code>ParentContainer = this</code>. If slot is a <code>UGridSlot</code>, lays out into <code>numColumns = 4</code> (<code>col = i % 4</code>, <code>row = i / 4</code>).</li>
+                  <li><code>CanDrop(slot, obj)</code> — Returns <code>true</code> for <code>nullptr</code> or <code>ReadOnly</code>; otherwise checks <code>(type &amp; AllowedTypes) != 0</code>.</li>
+                  <li><code>Drop(slot, obj)</code> — Writes <code>(*Objects)[slot-&gt;Index] = obj</code> unless <code>ReadOnly</code>.</li>
+                  <li><code>Refresh()</code> — Synchronizes all <code>Slots[i]-&gt;Object</code> widgets with <code>(*Objects)[i]</code>.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- URPGEquipScreen -->
+        <article class="class-card" data-layer="container">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-green">Container</span>
+              <span class="class-name">URPGEquipScreen</span>
+              <span class="class-inherits">: public UUserWidget, public IDDContainer</span>
+            </div>
+            <div class="class-files">UI/RPGEquipScreen.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Fixed 3-slot equipment container enforcing strict one-to-one item type validation per gear slot and mutating <code>ADragAndDropCharacter</code> equipment fields.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>Bindings &amp; Slot Indexing</h5>
+                <ul class="member-list">
+                  <li><code>UDDSlot* HelmetSlot</code> <span class="badge b-purple">BindWidget</span> — Index <code>0</code>, accepts <code>ERPGItemType::Helmet</code>.</li>
+                  <li><code>UDDSlot* WeaponSlot</code> <span class="badge b-purple">BindWidget</span> — Index <code>1</code>, accepts <code>ERPGItemType::Weapon</code>.</li>
+                  <li><code>UDDSlot* ScrollSlot</code> <span class="badge b-purple">BindWidget</span> — Index <code>2</code>, accepts <code>ERPGItemType::Scroll</code>.</li>
+                  <li><code>FOnDoubleClick OnDoubleClick</code> — Dynamic multicast delegate (<code>int index</code>).</li>
+                  <li><code>ADragAndDropCharacter* Character</code> — Raw character reference.</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Key Methods</h5>
+                <ul class="member-list">
+                  <li><code>NativeConstruct()</code> — Assigns <code>ParentContainer = this</code> and indices <code>0, 1, 2</code> to the three slots.</li>
+                  <li><code>SetCharacter(ADragAndDropCharacter*)</code> — Binds character and syncs initial icons.</li>
+                  <li><code>CanDrop(slot, obj)</code> — True if <code>obj == nullptr</code> or slot matches exact item type.</li>
+                  <li><code>Drop(slot, obj)</code> — Updates corresponding <code>Character-&gt;Equipped*</code> pointer.</li>
+                  <li><code>GetObject(int)</code> / <code>SetObject(int, URPGObject*)</code> — Programmatic indexed access used by <code>UGameHUD</code> double-click handlers.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- UGameHUD -->
+        <article class="class-card" data-layer="container">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-purple">Mediator</span>
+              <span class="class-name">UGameHUD</span>
+              <span class="class-inherits">: public UUserWidget</span>
+            </div>
+            <div class="class-files">UI/GameHUD.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Top-level HUD coordinator wiring the player character to the Belt, BackPack, and EquipScreen widgets and implementing all cross-container double-click transfer rules.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5>Bindings &amp; State</h5>
+                <ul class="member-list">
+                  <li><code>URPGObjectArrayUI* Belt</code> <span class="badge b-purple">BindWidget</span></li>
+                  <li><code>URPGObjectArrayUI* BackPack</code> <span class="badge b-purple">BindWidget</span></li>
+                  <li><code>URPGEquipScreen* EquipScreen</code> <span class="badge b-purple">BindWidget</span></li>
+                  <li><code>TWeakObjectPtr&lt;ADragAndDropCharacter&gt; Character</code> — Safe weak reference checked via <code>IsValid()</code> in click handlers.</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5>Public API &amp; Delegate Handlers</h5>
+                <ul class="member-list">
+                  <li><code>NativeConstruct()</code> — Subscribes <code>OnBackPackDoubleClick</code>, <code>OnBeltDoubleClick</code>, and <code>OnEquipmentDoubleClick</code> to child delegates.</li>
+                  <li><code>UFUNCTION(BlueprintCallable) SetCharacter(ADragAndDropCharacter*)</code> — Wires <code>&amp;ch-&gt;BackPack</code>, <code>&amp;ch-&gt;Belt</code>, and <code>EquipScreen-&gt;SetCharacter(ch)</code>.</li>
+                  <li><code>OnBackPackDoubleClick(int)</code> — Potions move to first free Belt slot; Helmet/Weapon/Scroll swap with EquipScreen slots 0/1/2.</li>
+                  <li><code>OnBeltDoubleClick(int)</code> &amp; <code>OnEquipmentDoubleClick(int)</code> — Move item to first free BackPack slot.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- UTabs & UTabButton -->
+        <article class="class-card" data-layer="nav">
+          <div class="class-header">
+            <div class="class-title">
+              <span class="badge b-pink">Navigation</span>
+              <span class="class-name">UTabs &amp; UTabButton</span>
+              <span class="class-inherits">: public UUserWidget</span>
+            </div>
+            <div class="class-files">UI/Tabs.{h,cpp} · UI/TabButton.{h,cpp}</div>
+          </div>
+          <div class="class-body">
+            <p>Reusable, animated tab-bar widget pair decoupled from inventory logic. Generates tab buttons from an editable string array and exposes selection changes directly to Blueprints.</p>
+            <div class="member-grid">
+              <div class="member-box">
+                <h5><code>UTabs</code> API</h5>
+                <ul class="member-list">
+                  <li><code>UPanelWidget* Container</code> <span class="badge b-purple">BindWidget</span>; <code>UTabButton* Prefab</code> <span class="badge b-purple">BindWidget</span></li>
+                  <li><code>TArray&lt;FString&gt; Names</code> <span class="badge b-blue">BP RW / EditAnywhere</span></li>
+                  <li><code>FOnTabSelected OnTabSelected</code> <span class="badge b-green">BlueprintAssignable</span> — Broadcasts <code>const FString&amp; Tab</code>.</li>
+                  <li><code>NativeConstruct()</code> — Duplicates <code>Prefab</code> per entry in <code>Names</code>, collapses prefab, auto-selects <code>Buttons[0]</code>.</li>
+                  <li><code>OnTabClicked(UTabButton*)</code> — Updates <code>Selected</code>, calls <code>UpdateButtons()</code>, broadcasts <code>OnTabSelected</code>.</li>
+                </ul>
+              </div>
+              <div class="member-box">
+                <h5><code>UTabButton</code> API</h5>
+                <ul class="member-list">
+                  <li><code>UTextBlock* Name</code> <span class="badge b-purple">BindWidget</span>; <code>UButton* Button</code> <span class="badge b-purple">BindWidget</span></li>
+                  <li><code>UWidgetAnimation* Select</code> <span class="badge b-green">BindWidgetAnimOptional</span></li>
+                  <li><code>NativeConstruct()</code> — Binds <code>Button-&gt;OnClicked</code> to <code>UTabButton::OnClicked()</code>.</li>
+                  <li><code>Init(FString&amp; name, UTabs* parent)</code> — Stores name &amp; parent, updates label text.</li>
+                  <li><code>ShowSelect(bool On)</code> — Plays <code>Select</code> forward/reverse when selection state toggles.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- SECTION 6: RUNTIME FLOWS & SEQUENCE DIAGRAMS -->
+    <section id="sec-flows">
+      <h2><span class="sec-num">06</span> Core Runtime Workflows &amp; Sequence Diagrams</h2>
+
+      <h3>6.1 Drag-and-Drop Lifecycle &amp; Bidirectional Swap Protocol</h3>
+      <p>
+        A complete drag-and-drop operation coordinates four UMG objects (Source <code>UDragRPGObjectUI</code>, Source <code>UDDSlot</code>,
+        Target <code>UDDSlot</code>, and both owning <code>IDDContainer</code> instances) via Unreal's <code>UDragDropOperation</code>
+        carrying <code>Payload = ParentSlot</code>.
+      </p>
+
+      <!-- INLINE SVG: DRAG AND DROP SEQUENCE DIAGRAM -->
+      <div class="diagram-box">
+        <svg class="arch-svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-label="Drag and Drop Sequence Diagram">
+          <defs>
+            <marker id="seq-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="seq-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            </marker>
+            <marker id="seq-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+            </marker>
+            <marker id="seq-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+            </marker>
+          </defs>
+
+          <!-- Actor Headers -->
+          <rect x="20" y="14" width="130" height="36" rx="7" fill="rgba(56,189,248,0.14)" stroke="#38bdf8"/>
+          <text x="85" y="36" text-anchor="middle" font-size="11.5" font-weight="700">Player / Slate</text>
+
+          <rect x="190" y="14" width="165" height="36" rx="7" fill="rgba(251,191,36,0.14)" stroke="#fbbf24"/>
+          <text x="272" y="36" text-anchor="middle" font-size="11.5" font-weight="700" class="svg-mono">UDragRPGObjectUI</text>
+
+          <rect x="395" y="14" width="150" height="36" rx="7" fill="rgba(251,191,36,0.14)" stroke="#fbbf24"/>
+          <text x="470" y="36" text-anchor="middle" font-size="11.5" font-weight="700" class="svg-mono">Target UDDSlot</text>
+
+          <rect x="585" y="14" width="165" height="36" rx="7" fill="rgba(52,211,153,0.14)" stroke="#34d399"/>
+          <text x="667" y="36" text-anchor="middle" font-size="11.5" font-weight="700" class="svg-mono">Source/Target IDDContainer</text>
+
+          <rect x="790" y="14" width="150" height="36" rx="7" fill="rgba(129,140,248,0.14)" stroke="#818cf8"/>
+          <text x="865" y="36" text-anchor="middle" font-size="11.5" font-weight="700" class="svg-mono">Character Data</text>
+
+          <!-- Lifelines -->
+          <line x1="85" y1="50" x2="85" y2="505" stroke="#334566" stroke-dasharray="4 4"/>
+          <line x1="272" y1="50" x2="272" y2="505" stroke="#334566" stroke-dasharray="4 4"/>
+          <line x1="470" y1="50" x2="470" y2="505" stroke="#334566" stroke-dasharray="4 4"/>
+          <line x1="667" y1="50" x2="667" y2="505" stroke="#334566" stroke-dasharray="4 4"/>
+          <line x1="865" y1="50" x2="865" y2="505" stroke="#334566" stroke-dasharray="4 4"/>
+
+          <!-- Step 1: Mouse Down -->
+          <line x1="85" y1="78" x2="270" y2="78" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#seq-arrow)"/>
+          <text x="177" y="72" text-anchor="middle" font-size="11" class="svg-mono">1. LMB Down &rarr; DetectDragIfPressed</text>
+
+          <!-- Step 2: Drag Detected -->
+          <line x1="85" y1="112" x2="270" y2="112" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#seq-arrow)"/>
+          <text x="177" y="106" text-anchor="middle" font-size="11" class="svg-mono">2. NativeOnDragDetected</text>
+
+          <rect x="282" y="118" width="350" height="36" rx="6" fill="rgba(251,191,36,0.10)" stroke="#fbbf24" stroke-width="1"/>
+          <text x="292" y="133" font-size="10.5" class="svg-mono">CreateDragDropOperation(DefaultDragVisual=this, Payload=ParentSlot)</text>
+          <text x="292" y="147" font-size="10.5" class="svg-muted">If !IsReadOnly(): HitTestInvisible + RemoveFromParent()</text>
+
+          <!-- Step 3: Drag Enter -->
+          <line x1="85" y1="184" x2="468" y2="184" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#seq-arrow)"/>
+          <text x="275" y="178" text-anchor="middle" font-size="11" class="svg-mono">3. Hover &rarr; NativeOnDragEnter(InOperation)</text>
+
+          <line x1="470" y1="210" x2="665" y2="210" stroke="#34d399" stroke-width="1.5" marker-end="url(#seq-green)"/>
+          <text x="567" y="204" text-anchor="middle" font-size="10.5" class="svg-mono">CanDrop(objTheirs) &amp;&amp; src-&gt;CanDrop(objMine)</text>
+
+          <rect x="480" y="218" width="235" height="24" rx="5" fill="rgba(56,189,248,0.10)" stroke="#38bdf8" stroke-width="1"/>
+          <text x="490" y="234" font-size="10.5" class="svg-mono">PlayAnimation(OpenToDrop | CloseVsDrop)</text>
+
+          <!-- Alt Box: Drop vs Cancel -->
+          <rect x="28" y="258" width="910" height="156" rx="8" fill="rgba(52,211,153,0.05)" stroke="#34d399" stroke-width="1.2"/>
+          <text x="40" y="275" font-size="11" font-weight="700" fill="#34d399">[PATH A: RELEASE OVER VALID SLOT — NativeOnDrop]</text>
+
+          <line x1="85" y1="296" x2="468" y2="296" stroke="#34d399" stroke-width="1.5" marker-end="url(#seq-green)"/>
+          <text x="275" y="290" text-anchor="middle" font-size="11" class="svg-mono">4a. Mouse Release &rarr; NativeOnDrop</text>
+
+          <line x1="470" y1="322" x2="665" y2="322" stroke="#34d399" stroke-width="1.5" marker-end="url(#seq-green)"/>
+          <text x="567" y="316" text-anchor="middle" font-size="10.5" class="svg-mono">src-&gt;SetObject(objMine) &amp; dst-&gt;SetObject(objTheirs)</text>
+
+          <line x1="667" y1="346" x2="863" y2="346" stroke="#34d399" stroke-width="1.5" marker-end="url(#seq-green)"/>
+          <text x="765" y="340" text-anchor="middle" font-size="10.5" class="svg-mono">Drop() mutates Array[i] / Equipped*</text>
+
+          <line x1="470" y1="372" x2="274" y2="372" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#seq-amber)"/>
+          <text x="372" y="366" text-anchor="middle" font-size="10.5" class="svg-mono">EndDrag() &rarr; AddChild(this) + RestoreMouse()</text>
+
+          <text x="480" y="400" font-size="10.5" class="svg-muted">Reverse LastAnimation (StartAtTime=1, PlayMode=Reverse), return true</text>
+
+          <!-- Cancel Path -->
+          <rect x="28" y="424" width="910" height="72" rx="8" fill="rgba(248,113,113,0.06)" stroke="#f87171" stroke-width="1.2"/>
+          <text x="40" y="441" font-size="11" font-weight="700" fill="#f87171">[PATH B: INVALID DROP OR RELEASE OUTSIDE — NativeOnDragCancelled]</text>
+
+          <line x1="85" y1="466" x2="270" y2="466" stroke="#f87171" stroke-width="1.5" marker-end="url(#seq-red)"/>
+          <text x="177" y="460" text-anchor="middle" font-size="11" class="svg-mono">4b. NativeOnDragCancelled</text>
+
+          <rect x="282" y="454" width="380" height="28" rx="5" fill="rgba(248,113,113,0.10)" stroke="#f87171" stroke-width="1"/>
+          <text x="292" y="472" font-size="10.5" class="svg-mono">EndDrag() (re-attach + RestoreMouse) &amp; SetVisibility(Visible)</text>
+        </svg>
+        <div class="diagram-caption">Figure 3 — Sequence of Slate/UMG callbacks during a drag-and-drop swap vs. cancellation.</div>
+      </div>
+
+      <!-- INTERACTIVE TWO-WAY SWAP VALIDATOR SIMULATOR -->
+      <div class="sim-panel no-print">
+        <div class="sim-header">
+          <div class="sim-title">Interactive Simulator — Two-Way Swap Validator (<code>UDDSlot::NativeOnDrop</code>)</div>
+          <span class="badge b-amber">Live Rule Evaluation</span>
+        </div>
+        <div class="sim-select-grid">
+          <div class="field">
+            <label for="srcContainer">Source Container</label>
+            <select id="srcContainer">
+              <option value="backpack">BackPack (AllowedTypes = 15, Writable)</option>
+              <option value="belt">Belt (AllowedTypes = 1 [Potion], Writable)</option>
+              <option value="helmet">EquipScreen::HelmetSlot (Helmet only)</option>
+              <option value="weapon">EquipScreen::WeaponSlot (Weapon only)</option>
+              <option value="scroll">EquipScreen::ScrollSlot (Scroll only)</option>
+              <option value="palette">Palette (ReadOnly = true)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="srcItem">Dragged Item (<code>objTheirs</code>)</label>
+            <select id="srcItem">
+              <option value="Potion">HealingPotion (Potion = 1)</option>
+              <option value="Helmet">LeatherCap (Helmet = 2)</option>
+              <option value="Weapon">Flamberge (Weapon = 4)</option>
+              <option value="Scroll">TownPortal (Scroll = 8)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dstContainer">Target Container</label>
+            <select id="dstContainer">
+              <option value="weapon">EquipScreen::WeaponSlot (Weapon only)</option>
+              <option value="helmet">EquipScreen::HelmetSlot (Helmet only)</option>
+              <option value="scroll">EquipScreen::ScrollSlot (Scroll only)</option>
+              <option value="belt">Belt (AllowedTypes = 1 [Potion], Writable)</option>
+              <option value="backpack">BackPack (AllowedTypes = 15, Writable)</option>
+              <option value="palette">Palette (ReadOnly = true)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dstItem">Existing Target Item (<code>objMine</code>)</label>
+            <select id="dstItem">
+              <option value="None">Empty Slot (nullptr)</option>
+              <option value="Potion">ManaPotion (Potion = 1)</option>
+              <option value="Helmet">Helmet (Helmet = 2)</option>
+              <option value="Weapon">Sword (Weapon = 4)</option>
+              <option value="Scroll">ScrollOfIdentify (Scroll = 8)</option>
+            </select>
+          </div>
+        </div>
+        <div class="sim-output" id="simOutput"></div>
+      </div>
+
+      <h3>6.2 Double-Click Nested Event Routing</h3>
+      <p>
+        Double-clicking an item does not manipulate widgets directly at the leaf level. Instead, it traverses three hops up to
+        <code>UGameHUD</code>, which mutates <code>ADragAndDropCharacter</code> data and refreshes affected views:
+      </p>
+
+      <!-- INLINE SVG: DOUBLE-CLICK FLOW -->
+      <div class="diagram-box">
+        <svg class="arch-svg" viewBox="0 0 960 150" width="960" height="150" role="img" aria-label="Double-Click Event Routing Flow">
+          <defs>
+            <marker id="flow-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#818cf8"/>
+            </marker>
+          </defs>
+          <rect x="14" y="34" width="166" height="72" rx="9" fill="rgba(251,191,36,0.10)" stroke="#fbbf24" stroke-width="1.4"/>
+          <text x="97" y="59" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">URPGObjectUI</text>
+          <text x="97" y="77" text-anchor="middle" font-size="10.5" class="svg-muted">NativeOnMouseButton</text>
+          <text x="97" y="92" text-anchor="middle" font-size="10.5" class="svg-muted">DoubleClick()</text>
+
+          <line x1="180" y1="70" x2="210" y2="70" stroke="#818cf8" stroke-width="1.6" marker-end="url(#flow-arr)"/>
+
+          <rect x="212" y="34" width="174" height="72" rx="9" fill="rgba(52,211,153,0.10)" stroke="#34d399" stroke-width="1.4"/>
+          <text x="299" y="59" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">IDDContainer</text>
+          <text x="299" y="77" text-anchor="middle" font-size="10.5" class="svg-muted">OnDoubleClicked(</text>
+          <text x="299" y="92" text-anchor="middle" font-size="10.5" class="svg-muted">ParentSlot-&gt;Index)</text>
+
+          <line x1="386" y1="70" x2="416" y2="70" stroke="#818cf8" stroke-width="1.6" marker-end="url(#flow-arr)"/>
+
+          <rect x="418" y="34" width="162" height="72" rx="9" fill="rgba(129,140,248,0.12)" stroke="#818cf8" stroke-width="1.4"/>
+          <text x="499" y="59" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">FOnDoubleClick</text>
+          <text x="499" y="77" text-anchor="middle" font-size="10.5" class="svg-muted">OnDoubleClick</text>
+          <text x="499" y="92" text-anchor="middle" font-size="10.5" class="svg-muted">.Broadcast(index)</text>
+
+          <line x1="580" y1="70" x2="610" y2="70" stroke="#818cf8" stroke-width="1.6" marker-end="url(#flow-arr)"/>
+
+          <rect x="612" y="34" width="154" height="72" rx="9" fill="rgba(129,140,248,0.14)" stroke="#818cf8" stroke-width="1.5"/>
+          <text x="689" y="59" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UGameHUD</text>
+          <text x="689" y="77" text-anchor="middle" font-size="10.5" class="svg-muted">Mutate Character</text>
+          <text x="689" y="92" text-anchor="middle" font-size="10.5" class="svg-muted">Swap / Move</text>
+
+          <line x1="766" y1="70" x2="796" y2="70" stroke="#818cf8" stroke-width="1.6" marker-end="url(#flow-arr)"/>
+
+          <rect x="798" y="34" width="148" height="72" rx="9" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.4"/>
+          <text x="872" y="59" text-anchor="middle" font-size="12" font-weight="700" class="svg-mono">UI Refresh</text>
+          <text x="872" y="77" text-anchor="middle" font-size="10.5" class="svg-muted">Array-&gt;Refresh() /</text>
+          <text x="872" y="92" text-anchor="middle" font-size="10.5" class="svg-muted">Equip-&gt;SetObject()</text>
+        </svg>
+        <div class="diagram-caption">Figure 4 — Four-hop nested event pipeline for double-click quick actions.</div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Origin Container</th>
+              <th>Item Type</th>
+              <th>Mutation Performed by <code>UGameHUD</code></th>
+              <th>Full-Destination Behavior</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>BackPack</code></td>
+              <td><span class="badge b-green">Potion</span></td>
+              <td>Linear scan of <code>Character-&gt;Belt</code> for first <code>nullptr</code>; moves potion into Belt, sets <code>BackPack[index] = nullptr</code>, refreshes both.</td>
+              <td>No-op if all Belt slots are occupied.</td>
+            </tr>
+            <tr>
+              <td><code>BackPack</code></td>
+              <td><span class="badge b-blue">Helmet</span> / <span class="badge b-red">Weapon</span> / <span class="badge b-purple">Scroll</span></td>
+              <td>Places currently equipped item (or <code>nullptr</code>) into <code>BackPack[index]</code>; equips clicked item via <code>EquipScreen-&gt;SetObject(0|1|2, obj)</code>; refreshes <code>BackPack</code>.</td>
+              <td>Always succeeds (1-for-1 swap).</td>
+            </tr>
+            <tr>
+              <td><code>Belt</code></td>
+              <td>Any non-null</td>
+              <td>Linear scan of <code>Character-&gt;BackPack</code> for first <code>nullptr</code>; moves item to BackPack, clears <code>Belt[index]</code>, refreshes both.</td>
+              <td>No-op if BackPack is full.</td>
+            </tr>
+            <tr>
+              <td><code>EquipScreen</code></td>
+              <td>Any equipped item</td>
+              <td>Linear scan of <code>Character-&gt;BackPack</code> for first <code>nullptr</code>; copies <code>EquipScreen-&gt;GetObject(index)</code> to BackPack, calls <code>EquipScreen-&gt;SetObject(index, nullptr)</code>, refreshes <code>BackPack</code>.</td>
+              <td>No-op if BackPack is full.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 7: UMG BLUEPRINT CONTRACT -->
+    <section id="sec-umg">
+      <h2><span class="sec-num">07</span> UMG Blueprint &amp; Animation Contract</h2>
+      <p>
+        Every C++ <code>UUserWidget</code> class enforces strict compile-time widget bindings via <code>meta=(BindWidget)</code>
+        and optional animation hooks via <code>meta=(BindWidgetAnimOptional)</code>. Any Blueprint child widget (<code>Content/DragAndDrop/UI/BP_*</code>)
+        must satisfy the exact widget names and types listed below.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>C++ Base Class</th>
+              <th>Blueprint Asset</th>
+              <th>Required <code>BindWidget</code> Hierarchy Names</th>
+              <th>Optional Animations</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>UGameHUD</code></td>
+              <td><code>BP_GameHUD</code></td>
+              <td><code>Belt</code> (<code>URPGObjectArrayUI</code>), <code>BackPack</code> (<code>URPGObjectArrayUI</code>), <code>EquipScreen</code> (<code>URPGEquipScreen</code>)</td>
+              <td>None</td>
+            </tr>
+            <tr>
+              <td><code>URPGEquipScreen</code></td>
+              <td><code>BP_EquipScreen</code></td>
+              <td><code>HelmetSlot</code> (<code>UDDSlot</code>), <code>WeaponSlot</code> (<code>UDDSlot</code>), <code>ScrollSlot</code> (<code>UDDSlot</code>)</td>
+              <td>None</td>
+            </tr>
+            <tr>
+              <td><code>URPGObjectArrayUI</code></td>
+              <td><code>BP_Inventory</code></td>
+              <td><code>Container</code> (<code>UPanelWidget</code>, e.g., GridPanel / HorizontalBox), <code>Prefab</code> (<code>UDDSlot</code>)</td>
+              <td>None</td>
+            </tr>
+            <tr>
+              <td><code>UDDSlot</code></td>
+              <td><code>BP_Slot</code></td>
+              <td><code>Object</code> (<code>URPGObjectUI</code> — must use <code>UDragRPGObjectUI</code> subclass for draggable slots)</td>
+              <td><code>OpenToDrop</code>, <code>CloseVsDrop</code></td>
+            </tr>
+            <tr>
+              <td><code>URPGObjectUI</code> / <code>UDragRPGObjectUI</code></td>
+              <td><code>BP_RPGObjectUI</code></td>
+              <td><code>Icon</code> (<code>UImage</code>), <code>Name</code> (<code>UTextBlock</code>)</td>
+              <td>None</td>
+            </tr>
+            <tr>
+              <td><code>UTabs</code></td>
+              <td><code>BP_Tabs</code></td>
+              <td><code>Container</code> (<code>UPanelWidget</code>), <code>Prefab</code> (<code>UTabButton</code>)</td>
+              <td>None</td>
+            </tr>
+            <tr>
+              <td><code>UTabButton</code></td>
+              <td><code>BP_TabButton</code></td>
+              <td><code>Name</code> (<code>UTextBlock</code>), <code>Button</code> (<code>UButton</code>)</td>
+              <td><code>Select</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">
+        <strong>Blueprint Wiring Requirement:</strong> In <code>BP_Slot</code>, the bound child widget named <code>Object</code> should be an instance of a
+        Blueprint derived from <code>UDragRPGObjectUI</code> (not just base <code>URPGObjectUI</code>) to enable dragging; if a non-draggable slot is desired,
+        base <code>URPGObjectUI</code> still satisfies the <code>BindWidget</code> type constraint and safely skips <code>EndDrag()</code> via <code>Cast&lt;UDragRPGObjectUI&gt;</code>.
+      </div>
+    </section>
+
+    <!-- SECTION 8: TECHNICAL AUDIT & RISKS -->
+    <section id="sec-audit">
+      <h2><span class="sec-num">08</span> Technical Audit: Defects, Risks &amp; Edge Cases</h2>
+      <p>
+        A line-by-line review of all 24 C++ source and header files identified the following concrete correctness, crash, garbage-collection,
+        and lifecycle hazards. Items are ordered by engineering severity.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th>Location</th>
+              <th>Defect / Risk Description</th>
+              <th>Concrete Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge b-red">HIGH</span></td>
+              <td><code>UI/DDSlot.cpp:83–86</code></td>
+              <td><strong>Null-dereference order bug:</strong> <code>SetObject()</code> evaluates <code>if (!ParentContainer-&gt;IsReadOnly())</code> <em>before</em> guarding <code>if (ParentContainer)</code> two lines later. Unbound slots crash immediately.</td>
+              <td>Guard with <code>if (!ParentContainer || !ParentContainer-&gt;IsReadOnly())</code> before calling <code>Object-&gt;SetObject(obj)</code>.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-red">HIGH</span></td>
+              <td><code>UI/DragRPGObjectUI.cpp:38</code><br /><code>UI/DDSlot.cpp:25,53</code></td>
+              <td><strong>Unchecked pointer dereferences in drag callbacks:</strong> <code>ParentSlot-&gt;ParentContainer-&gt;IsReadOnly()</code> and <code>InOperation-&gt;Payload.Get()</code> are dereferenced without null checks.</td>
+              <td>Add defensive null guards on <code>InOperation</code>, <code>ParentSlot</code>, <code>ParentSlot-&gt;ParentContainer</code>, and <code>sourceSlot-&gt;Object</code>.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-red">HIGH</span></td>
+              <td><code>UI/RPGObjectArrayUI.h:48–49</code><br /><code>UI/RPGEquipScreen.h:42</code><br /><code>UI/RPGObjectUI.h:26,31</code><br /><code>UI/Tabs.h:38–39</code></td>
+              <td><strong>Unprotected raw <code>UObject*</code> &amp; raw <code>TArray*</code> pointers:</strong> Multiple <code>UObject*</code> fields and <code>TArray&lt;UDDSlot*&gt;</code> / <code>TArray&lt;UTabButton*&gt;</code> lack <code>UPROPERTY()</code> or <code>TWeakObjectPtr</code>. Worse, <code>URPGObjectArrayUI::Objects</code> holds a raw pointer into <code>ADragAndDropCharacter</code>'s member array — destroying or respawning the character creates a dangling pointer / use-after-free.</td>
+              <td>Annotate owned/referenced UObject pointers with <code>UPROPERTY()</code> / <code>TObjectPtr&lt;T&gt;</code> or <code>TWeakObjectPtr&lt;T&gt;</code>. Replace raw <code>TArray*</code> with a weak owner reference or delegate/accessor model.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-red">HIGH</span></td>
+              <td><code>UI/TabButton.cpp:34–36</code></td>
+              <td><strong>Optional animation null dereference:</strong> <code>Select</code> is declared <code>BindWidgetAnimOptional</code>, yet <code>ShowSelect()</code> calls <code>PlayAnimationForward(Select)</code> / <code>PlayAnimationReverse(Select)</code> without checking <code>if (Select)</code>.</td>
+              <td>Wrap playback in <code>if (Select) { ... }</code>.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-amber">MEDIUM</span></td>
+              <td><code>UI/DDSlot.cpp:66–68</code></td>
+              <td><strong>Read-only palette re-parenting bug:</strong> On drop from a <code>ReadOnly</code> container, <code>NativeOnDragDetected</code> intentionally never called <code>RemoveFromParent()</code>, yet <code>NativeOnDrop</code> still invokes <code>dragObjectUI-&gt;EndDrag()</code>, calling <code>ParentContainer-&gt;AddChild(this)</code> on a widget already in the panel.</td>
+              <td>Only call <code>EndDrag()</code> (or only call <code>AddChild</code> inside <code>EndDrag()</code>) when <code>!GetParent()</code> or when <code>!sourceSlot-&gt;ParentContainer-&gt;IsReadOnly()</code>. Always keep <code>RestoreMouse()</code>.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-amber">MEDIUM</span></td>
+              <td><code>UI/DDSlot.cpp:42,73</code></td>
+              <td><strong>Hardcoded animation reverse time:</strong> <code>PlayAnimation(LastAnimation, 1, 1, Reverse)</code> assumes every hover animation is at least 1.0 second long and always starts reversing from <code>t = 1.0s</code> even if hovered briefly.</td>
+              <td>Reverse from current time using <code>GetAnimationCurrentTime(LastAnimation)</code> (or <code>PlayAnimationReverse(LastAnimation)</code>).</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-amber">MEDIUM</span></td>
+              <td><code>UI/Tabs.cpp:13</code><br /><code>UI/TabButton.cpp:10</code><br /><code>UI/GameHUD.cpp:14–16</code></td>
+              <td><strong>Missing <code>Super::NativeConstruct()</code> &amp; re-construct duplication:</strong> <code>UTabs</code> and <code>UTabButton</code> omit <code>Super::NativeConstruct()</code> (breaking Blueprint <code>Event Construct</code>). Re-adding <code>UGameHUD</code> or <code>UTabs</code> to the viewport re-runs <code>NativeConstruct</code>, causing duplicate <code>AddDynamic</code> bindings and duplicate cloned tab buttons.</td>
+              <td>Call <code>Super::NativeConstruct()</code>; bind delegates in <code>NativeOnInitialized()</code> (or use <code>AddUniqueDynamic</code>); clear/guard duplicated widgets before spawning.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-amber">MEDIUM</span></td>
+              <td><code>UI/RPGObjectArrayUI.cpp:53</code><br /><code>UI/Tabs.cpp:17</code></td>
+              <td><strong><code>DuplicateObject&lt;UUserWidget&gt;</code> &amp; hardcoded grid columns:</strong> Duplicating live UMG widgets can cause subtle Slate/animation issues across UE versions and leaks child widgets if <code>SetObjects()</code> is called twice. Also <code>numColumns = 4</code> is hardcoded in <code>CreateSlots()</code>.</td>
+              <td>Prefer <code>TSubclassOf&lt;UDDSlot&gt; SlotClass</code> + <code>CreateWidget&lt;UDDSlot&gt;(this, SlotClass)</code>, clear previous slots on re-bind, and expose <code>UPROPERTY(EditAnywhere) int32 NumColumns = 4</code>.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-amber">MEDIUM</span></td>
+              <td><code>UI/GameHUD.cpp:33,88</code><br /><code>UI/RPGEquipScreen.cpp:70</code></td>
+              <td><strong>Missing bounds &amp; null checks on quick-transfer:</strong> <code>Character-&gt;BackPack[index]</code> / <code>Belt[index]</code> lack <code>IsValidIndex(index)</code> checks; <code>URPGEquipScreen::SetObject</code> dereferences <code>Character</code> without a null check; <code>SetCharacter(nullptr)</code> crashes.</td>
+              <td>Validate <code>ch != nullptr</code>, <code>Character != nullptr</code>, and <code>IsValidIndex(index)</code> before array indexing. Also guard self-drop (<code>sourceSlot == this</code>) in <code>UDDSlot::NativeOnDrop</code>.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-blue">LOW</span></td>
+              <td>Multiple files</td>
+              <td><strong>Editor UX &amp; Code Hygiene:</strong> <code>AllowedTypes</code> lacks <code>meta=(Bitmask, BitmaskEnum="/Script/DragAndDrop.ERPGItemType")</code>; duplicate self-includes in <code>GameHUD.cpp</code>, <code>RPGEquipScreen.cpp</code>, <code>RPGObjectArrayUI.cpp</code>; spurious <code>#include &lt;ObjectArray.h&gt;</code> in <code>DDSlot.cpp</code>; unused includes in <code>Tabs.cpp</code> and <code>DragRPGObjectUI.cpp</code>; copy-paste comment in <code>OnEquipmentDoubleClick</code>; missing <code>override</code> keywords on several virtual overrides.</td>
+              <td>Add <code>BitmaskEnum</code> metadata, clean up includes/comments, add <code>override</code> specifiers, add <code>virtual ~IDDContainer() = default;</code>, and remove unused <code>HeadMountedDisplay</code> dependency if VR is unused.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 9: REFACTORING & EXTENSIBILITY ROADMAP -->
+    <section id="sec-roadmap">
+      <h2><span class="sec-num">09</span> Recommended Refactoring &amp; Extensibility Roadmap</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Phase 1 — Stability &amp; Unreal C++ Hardening</h4>
+          <ol>
+            <li><strong>Decouple Inventory Model into an Actor Component:</strong> Move <code>Equipped*</code>, <code>Belt</code>, and <code>BackPack</code> out of <code>ADragAndDropCharacter</code> into a dedicated <code>URPGInventoryComponent</code> (<code>UActorComponent</code>) with <code>OnInventoryChanged</code> delegates. This eliminates raw <code>TArray*</code> pointers and lets chests, vendors, or NPCs reuse the exact same UI containers.</li>
+            <li><strong>GC-Safe Pointer Discipline:</strong> Audit every raw UObject pointer and convert to <code>UPROPERTY() TObjectPtr&lt;T&gt;</code> (for owned refs) or <code>TWeakObjectPtr&lt;T&gt;</code> (for back-pointers like <code>ParentSlot</code>, <code>ParentTabs</code>, <code>Character</code>).</li>
+            <li><strong>Fix Lifecycle &amp; Null Guards:</strong> Resolve all HIGH and MEDIUM audit items (<code>Super::NativeConstruct()</code>, <code>NativeOnInitialized()</code> delegate wiring, <code>Select</code> null check, read-only <code>EndDrag()</code> guard, self-drop short-circuit).</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h4>Phase 2 — Feature Evolution &amp; Production Readiness</h4>
+          <ol>
+            <li><strong>Per-Instance Item Structs:</strong> Wrap <code>URPGObject* Definition</code> inside a <code>USTRUCT(BlueprintType) FInventorySlotData</code> containing <code>int32 Quantity</code>, <code>float Durability</code>, and optional <code>FGuid InstanceId</code> to unlock item stacking, splitting, and tooltips without mutating shared DataAssets.</li>
+            <li><strong>Replace <code>DuplicateObject</code> with Widget Class Instantiation:</strong> Expose <code>TSubclassOf&lt;UDDSlot&gt;</code> and <code>TSubclassOf&lt;UTabButton&gt;</code> and spawn slots cleanly with <code>CreateWidget&lt;&gt;</code>, supporting dynamic resize and clean teardown.</li>
+            <li><strong>Multiplayer &amp; Accessibility:</strong> Add server-authoritative RPCs (<code>Server_SwapSlots(ContainerA, IdxA, ContainerB, IdxB)</code>) with <code>FFastArraySerializer</code> replication, plus gamepad/keyboard focus navigation alongside mouse drag-and-drop.</li>
+          </ol>
+        </div>
+      </div>
+
+      <h3>Suggested Automated Verification Matrix</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Test Category</th>
+              <th>Target Mechanism</th>
+              <th>Verification Criteria</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Unit (UE Automation)</td>
+              <td><code>URPGObjectArrayUI::CanDrop</code></td>
+              <td>Verify all 16 bitmask combinations of <code>AllowedTypes</code> (<code>0..15</code>) across all 4 <code>ERPGItemType</code> values + <code>nullptr</code> + <code>ReadOnly=true</code>.</td>
+            </tr>
+            <tr>
+              <td>Unit (UE Automation)</td>
+              <td><code>URPGEquipScreen::CanDrop / Drop</code></td>
+              <td>Verify strict type enforcement per slot index (0=Helmet, 1=Weapon, 2=Scroll), null unequip acceptance, and character field mutation.</td>
+            </tr>
+            <tr>
+              <td>Functional (UI)</td>
+              <td>Bidirectional Swap &amp; Cancel</td>
+              <td>Drag valid/invalid pairs between Backpack, Belt, EquipScreen, and ReadOnly Palette; assert data integrity, widget parenting, visibility, and mouse cursor state.</td>
+            </tr>
+            <tr>
+              <td>Functional (UI)</td>
+              <td>Double-Click Quick Routing</td>
+              <td>Verify Potion &rarr; Belt (normal &amp; full Belt), Gear &rarr; EquipScreen (empty &amp; swap), Belt/Equip &rarr; BackPack (normal &amp; full BackPack).</td>
+            </tr>
+            <tr>
+              <td>Functional (UI)</td>
+              <td><code>UTabs</code> &amp; <code>UTabButton</code></td>
+              <td>Verify initial index-0 selection, single-active-tab toggle, <code>OnTabSelected</code> payload accuracy, and safe behavior when <code>Select</code> animation is unbound.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  // Theme Toggle
+  function toggleTheme() {
+    const html = document.documentElement;
+    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+    document.getElementById('themeBtn').textContent = next === 'dark' ? 'Light Mode' : 'Dark Mode';
+  }
+
+  // Sidebar Scroll Spy
+  const sections = Array.from(document.querySelectorAll('main section[id], header[id]'));
+  const navLinks = Array.from(document.querySelectorAll('#toc a'));
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id));
+      }
+    });
+  }, { rootMargin: '-20% 0px -70% 0px' });
+  sections.forEach(sec => observer.observe(sec));
+
+  // Class Filter & Search
+  let activeLayer = 'all';
+  const classCards = Array.from(document.querySelectorAll('.class-card'));
+  const searchInput = document.getElementById('classSearch');
+
+  function applyClassFilters() {
+    const q = searchInput.value.trim().toLowerCase();
+    classCards.forEach(card => {
+      const layerOk = activeLayer === 'all' || card.dataset.layer === activeLayer;
+      const textOk = !q || card.textContent.toLowerCase().includes(q);
+      card.style.display = (layerOk && textOk) ? '' : 'none';
+    });
+  }
+
+  document.getElementById('layerFilters').addEventListener('click', (e) => {
+    const btn = e.target.closest('.pill');
+    if (!btn) return;
+    document.querySelectorAll('#layerFilters .pill').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    activeLayer = btn.dataset.layer;
+    applyClassFilters();
+  });
+  searchInput.addEventListener('input', applyClassFilters);
+
+  // Bitmask Calculator
+  const bitCheckboxes = Array.from(document.querySelectorAll('.bit-cb'));
+  function updateBitmask() {
+    const val = bitCheckboxes.reduce((acc, cb) => acc + (cb.checked ? Number(cb.value) : 0), 0);
+    document.getElementById('bitDec').textContent = val;
+    document.getElementById('bitBin').textContent = '0b' + val.toString(2).padStart(4, '0');
+    document.getElementById('bitHex').textContent = '0x' + val.toString(16).toUpperCase().padStart(2, '0');
+    let preset = 'Custom Filter';
+    if (val === 0) preset = 'Blocks All Items (Empty Only)';
+    else if (val === 1) preset = 'Potion Belt (Potion Only)';
+    else if (val === 15) preset = 'Backpack (All Item Types)';
+    else if (val === 6) preset = 'Combat Gear (Helmet + Weapon)';
+    else if (val === 9) preset = 'Consumables (Potion + Scroll)';
+    document.getElementById('bitPreset').textContent = preset;
+  }
+  bitCheckboxes.forEach(cb => cb.addEventListener('change', updateBitmask));
+  updateBitmask();
+
+  // Two-Way Swap Simulator
+  const itemBits = { None: 0, Potion: 1, Helmet: 2, Weapon: 4, Scroll: 8 };
+  function canAccept(container, item) {
+    if (item === 'None') return true;
+    switch (container) {
+      case 'backpack': return (itemBits[item] & 15) !== 0;
+      case 'belt': return (itemBits[item] & 1) !== 0;
+      case 'helmet': return item === 'Helmet';
+      case 'weapon': return item === 'Weapon';
+      case 'scroll': return item === 'Scroll';
+      case 'palette': return true;
+    }
+    return false;
+  }
+  function updateSwapSim() {
+    const srcC = document.getElementById('srcContainer').value;
+    const srcI = document.getElementById('srcItem').value;
+    const dstC = document.getElementById('dstContainer').value;
+    const dstI = document.getElementById('dstItem').value;
+
+    const dstAcceptsTheirs = canAccept(dstC, srcI);
+    const srcAcceptsMine = canAccept(srcC, dstI);
+    const allowed = dstAcceptsTheirs && srcAcceptsMine;
+
+    const anim = allowed
+      ? '<span class="badge b-green">OpenToDrop</span>'
+      : '<span class="badge b-red">CloseVsDrop</span>';
+
+    let note = '';
+    if (allowed) {
+      const srcMutation = srcC === 'palette'
+        ? 'Source Palette is <strong>ReadOnly</strong> (unchanged; retains ' + srcI + ').'
+        : 'Source slot receives <code>' + (dstI === 'None' ? 'nullptr (Hidden)' : dstI) + '</code>.';
+      const dstMutation = dstC === 'palette'
+        ? 'Target Palette is <strong>ReadOnly</strong> (drop ignored; acts as item trash/sink).'
+        : 'Target slot receives <code>' + srcI + '</code>.';
+      note = '<div style="margin-top:8px;"><strong>Outcome:</strong> Swap commits &rarr; ' + srcMutation + ' ' + dstMutation + '</div>';
+      if (srcC === 'palette') {
+        note += '<div style="margin-top:6px; color:var(--amber); font-size:12.5px;">Note (Audit Finding): In current code, <code>NativeOnDrop</code> still calls <code>EndDrag()</code> on the read-only source widget even though it was never removed from its parent.</div>';
+      }
+    } else {
+      note = '<div style="margin-top:8px;"><strong>Outcome:</strong> Drop rejected (<code>NativeOnDrop</code> returns <code>false</code>) &rarr; triggers <code>NativeOnDragCancelled()</code>, restoring source widget and mouse cursor.</div>';
+    }
+
+    document.getElementById('simOutput').innerHTML =
+      '<div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">' +
+        '<span><code>Target-&gt;CanDrop(' + srcI + ')</code> = ' + (dstAcceptsTheirs ? '<span class="badge b-green">true</span>' : '<span class="badge b-red">false</span>') + '</span>' +
+        '<span>&amp;&amp;</span>' +
+        '<span><code>Source-&gt;CanDrop(' + (dstI === 'None' ? 'nullptr' : dstI) + ')</code> = ' + (srcAcceptsMine ? '<span class="badge b-green">true</span>' : '<span class="badge b-red">false</span>') + '</span>' +
+        '<span>&rarr; Hover Anim: ' + anim + '</span>' +
+      '</div>' + note;
+  }
+  ['srcContainer', 'srcItem', 'dstContainer', 'dstItem'].forEach(id => {
+    document.getElementById(id).addEventListener('change', updateSwapSim);
+  });
+  updateSwapSim();
+</script>
+</body>
+</html>
