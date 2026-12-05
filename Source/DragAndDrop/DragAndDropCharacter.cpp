@@ -6,9 +6,11 @@
 #include "Components/InputComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "RPGItemActor.h"
 
@@ -18,6 +20,8 @@
 
 ADragAndDropCharacter::ADragAndDropCharacter()
 {
+	PrimaryActorTick.bCanEverTick = true;
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 		
@@ -146,16 +150,60 @@ void ADragAndDropCharacter::Move(const FInputActionValue& Value)
 	}
 }
 
+void ADragAndDropCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
+	{
+		if (PlayerController->IsInputKeyDown(EKeys::RightMouseButton))
+		{
+			float MouseX = 0.0f;
+			float MouseY = 0.0f;
+			const bool bHasMousePos = PlayerController->GetMousePosition(MouseX, MouseY);
+			const FVector2D CurrentMousePos(MouseX, MouseY);
+
+			if (!bIsRightMouseDragging)
+			{
+				bIsRightMouseDragging = true;
+				if (bHasMousePos)
+				{
+					LastMousePosition = CurrentMousePos;
+				}
+			}
+			else if (bHasMousePos)
+			{
+				if (!bLookInputReceivedThisFrame)
+				{
+					const FVector2D Delta = CurrentMousePos - LastMousePosition;
+					if (!Delta.IsNearlyZero())
+					{
+						AddControllerYawInput(Delta.X * MouseDragRotationSensitivity);
+						AddControllerPitchInput(Delta.Y * MouseDragRotationSensitivity);
+					}
+				}
+				LastMousePosition = CurrentMousePos;
+			}
+		}
+		else
+		{
+			bIsRightMouseDragging = false;
+		}
+	}
+
+	bLookInputReceivedThisFrame = false;
+}
+
 void ADragAndDropCharacter::Look(const FInputActionValue& Value)
 {
-	// input is a Vector2D
-	FVector2D LookAxisVector = Value.Get<FVector2D>();
-
-	if (Controller != nullptr)
+	// Only rotate camera while right mouse button is held down
+	APlayerController* PlayerController = Cast<APlayerController>(Controller);
+	if (PlayerController && PlayerController->IsInputKeyDown(EKeys::RightMouseButton))
 	{
-		// add yaw and pitch input to controller
+		FVector2D LookAxisVector = Value.Get<FVector2D>();
 		AddControllerYawInput(LookAxisVector.X);
 		AddControllerPitchInput(LookAxisVector.Y);
+		bLookInputReceivedThisFrame = true;
 	}
 }
 

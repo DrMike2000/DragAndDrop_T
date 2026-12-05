@@ -60,6 +60,10 @@ public:
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=RPG)
 	float DropDistance = 150.0f;
 
+	/** Sensitivity multiplier when rotating the camera via right-mouse drag while cursor is visible */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=Camera)
+	float MouseDragRotationSensitivity = 0.07f;
+
 	UFUNCTION(BlueprintCallable, Category=RPG)
 	bool AddItemToBackPack(class URPGObject* Item, int Stacks = 1);
 
@@ -80,7 +84,13 @@ protected:
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	
 	// To add mapping context
-	virtual void BeginPlay();
+	virtual void BeginPlay() override;
+
+	virtual void Tick(float DeltaTime) override;
+
+	bool bIsRightMouseDragging = false;
+	bool bLookInputReceivedThisFrame = false;
+	FVector2D LastMousePosition = FVector2D::ZeroVector;
 
 public:
 	/** Returns CameraBoom subobject **/
