@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Technical Design Document - DragAndDrop_T</title>
+  <style>
+    :root {
+      --text: #1f2937;
+      --muted: #4b5563;
+      --border: #d1d5db;
+      --heading: #111827;
+      --accent: #2563eb;
+      --code-bg: #f3f4f6;
+    }
+    body { max-width: 1100px; margin: 0 auto; padding: 32px; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--text); line-height: 1.55; }
+    h1, h2, h3 { color: var(--heading); line-height: 1.25; }
+    h1 { margin-bottom: 8px; }
+    h2 { margin-top: 36px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    h3 { margin-top: 24px; }
+    a { color: var(--accent); }
+    code { background: var(--code-bg); border-radius: 4px; padding: 2px 5px; }
+    pre { overflow-x: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 16px; }
+    table { width: 100%; border-collapse: collapse; margin: 14px 0 20px; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f9fafb; }
+    blockquote { border-left: 4px solid var(--accent); margin-left: 0; padding: 4px 16px; background: #eff6ff; }
+    .metadata { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <h1>Technical Design Document</h1>
+  <p class="metadata"><strong>Project:</strong> DragAndDrop_T<br>
+  <strong>Repository:</strong> <a href="https://github.com/DrMike2000/DragAndDrop_T">DrMike2000/DragAndDrop_T</a><br>
+  <strong>Branch:</strong> <code>main</code><br>
+  <strong>Engine:</strong> Unreal Engine 5.5<br>
+  <strong>Language:</strong> C++</p>
+
+  <h2>1. Purpose</h2>
+  <p><code>DragAndDrop_T</code> is an Unreal Engine 5.5 demonstration project for an RPG-style inventory and equipment interface. It combines data-driven RPG items, character-owned inventory and equipment state, drag-and-drop UI operations, equipment-type validation, and tabbed UI widgets.</p>
+  <p>The central design keeps RPG state on the player character while UI widgets act as presenters and editors of that state.</p>
+
+  <h2>2. Architecture Overview</h2>
+  <pre>ADragAndDropGameMode
+        |
+        v
+ADragAndDropCharacter
+        |-- EquippedHelmet
+        |-- EquippedWeapon
+        |-- EquippedScroll
+        |-- Belt[]
+        +-- BackPack[]
+
+UGameHUD
+  |-- URPGEquipScreen
+  |-- URPGObjectArrayUI (Belt)
+  +-- URPGObjectArrayUI (BackPack)
+
+URPGEquipScreen / URPGObjectArrayUI
+        |
+        v
+IDDContainer
+        |
+        v
+UDDSlot
+        |
+        v
+URPGObjectUI / UDragRPGObjectUI
+        |
+        v
+URPGObject data asset</pre>
+
+  <h3>Interaction flow</h3>
+  <ol>
+    <li>An <code>URPGObjectUI</code> or <code>UDragRPGObjectUI</code> displays an <code>URPGObject</code>.</li>
+    <li><code>UDragRPGObjectUI</code> detects a drag gesture and creates a drag/drop operation.</li>
+    <li><code>UDDSlot</code> receives drag-enter, drag-leave, and drop events.</li>
+    <li><code>UDDSlot</code> asks its <code>IDDContainer</code> whether the item is valid for the destination.</li>
+    <li>If accepted, the container updates character state or its backing object array.</li>
+    <li>Double-click events propagate from slots through containers to <code>UGameHUD</code>, which performs automatic equipment/inventory movement.</li>
+  </ol>
+
+  <h2>3. Core Classes</h2>
+
+  <h3>3.1 <code>URPGObject</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/RPGObject.h/.cpp</code><br><strong>Inheritance:</strong> <code>UDataAsset</code></p>
+  <p>Represents a configurable RPG item as an Unreal data asset.</p>
+  <table>
+    <thead><tr><th>Member</th><th>Type</th><th>Interface</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>Icon</code></td><td><code>UTexture2D*</code></td><td>Blueprint read/write, editor editable</td><td>Icon displayed in the UI.</td></tr>
+      <tr><td><code>ItemType</code></td><td><code>TEnumAsByte&lt;ERPGItemType&gt;</code></td><td>Blueprint read/write, editor editable</td><td>Item category.</td></tr>
+    </tbody>
+  </table>
+
+  <h4><code>ERPGItemType</code></h4>
+  <table>
+    <thead><tr><th>Value</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>None</code></td><td>No item type.</td></tr>
+      <tr><td><code>Potion</code></td><td>Consumable potion.</td></tr>
+      <tr><td><code>Helmet</code></td><td>Helmet equipment.</td></tr>
+      <tr><td><code>Weapon</code></td><td>Weapon equipment.</td></tr>
+      <tr><td><code>Scroll</code></td><td>Scroll equipment.</td></tr>
+    </tbody>
+  </table>
+  <p>The public interface exposes the icon and item type as Blueprint-visible properties. It contains no item behavior; behavior is intended to be implemented through item configuration or higher-level systems.</p>
+
+  <h3>3.2 <code>ADragAndDropCharacter</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/DragAndDropCharacter.h/.cpp</code><br><strong>Inheritance:</strong> <code>ACharacter</code></p>
+  <p>Implements the controllable third-person character and owns RPG inventory and equipment state.</p>
+  <table>
+    <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>EquippedHelmet</code></td><td><code>URPGObject*</code></td><td>Currently equipped helmet.</td></tr>
+      <tr><td><code>EquippedWeapon</code></td><td><code>URPGObject*</code></td><td>Currently equipped weapon.</td></tr>
+      <tr><td><code>EquippedScroll</code></td><td><code>URPGObject*</code></td><td>Currently equipped scroll.</td></tr>
+      <tr><td><code>Belt</code></td><td><code>TArray&lt;URPGObject*&gt;</code></td><td>Belt/inventory objects.</td></tr>
+      <tr><td><code>BackPack</code></td><td><code>TArray&lt;URPGObject*&gt;</code></td><td>Backpack objects.</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th>Public or protected method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>ADragAndDropCharacter()</code></td><td>Creates camera components and configures third-person defaults.</td></tr>
+      <tr><td><code>GetCameraBoom()</code></td><td>Returns the spring-arm camera boom.</td></tr>
+      <tr><td><code>GetFollowCamera()</code></td><td>Returns the follow camera.</td></tr>
+      <tr><td><code>Move()</code></td><td>Processes enhanced input movement.</td></tr>
+      <tr><td><code>Look()</code></td><td>Processes enhanced input camera/look movement.</td></tr>
+      <tr><td><code>SetupPlayerInputComponent()</code></td><td>Registers input mapping and action bindings.</td></tr>
+      <tr><td><code>BeginPlay()</code></td><td>Adds the local player's default input mapping context.</td></tr>
+    </tbody>
+  </table>
+  <p>The character is consumed by <code>UGameHUD</code> and updated by <code>URPGObjectArrayUI</code> and <code>URPGEquipScreen</code>. It does not implement drag-and-drop behavior itself.</p>
+
+  <h3>3.3 <code>ADragAndDropGameMode</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/DragAndDropGameMode.h/.cpp</code><br><strong>Inheritance:</strong> <code>AGameModeBase</code></p>
+  <p>Provides the Unreal game-mode class selected by the project. Its constructor initializes the configured default pawn class.</p>
+
+  <h2>4. UI and Drag-and-Drop Classes</h2>
+
+  <h3>4.1 <code>IDDContainer</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/DDSlot.h</code></p>
+  <p>Abstract native C++ interface implemented by widgets that own or manage drag-and-drop slots.</p>
+  <table>
+    <thead><tr><th>Method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>CanDrop(slot, obj)</code></td><td>Determines whether an item may be dropped at a slot.</td></tr>
+      <tr><td><code>Drop(slot, obj)</code></td><td>Applies the drop to the container and backing state.</td></tr>
+      <tr><td><code>IsReadOnly()</code></td><td>Reports whether container contents may be changed.</td></tr>
+      <tr><td><code>OnDoubleClicked(index)</code></td><td>Handles a double-click at a logical container index.</td></tr>
+    </tbody>
+  </table>
+  <p>Implementations: <code>URPGObjectArrayUI</code> and <code>URPGEquipScreen</code>.</p>
+
+  <h3>4.2 <code>UDDSlot</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/DDSlot.h/.cpp</code><br><strong>Inheritance:</strong> <code>UUserWidget</code></p>
+  <p>Reusable drop target and visual state for an inventory or equipment position.</p>
+  <table>
+    <thead><tr><th>Member or method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>Object</code></td><td>Widget displaying the slot item.</td></tr>
+      <tr><td><code>OpenToDrop</code></td><td>Optional animation shown while an item may enter.</td></tr>
+      <tr><td><code>CloseVsDrop</code></td><td>Optional invalid/drop-completion animation.</td></tr>
+      <tr><td><code>Index</code></td><td>Logical slot index.</td></tr>
+      <tr><td><code>ParentContainer</code></td><td>Container responsible for validation and mutation.</td></tr>
+      <tr><td><code>SetObject(obj)</code></td><td>Updates the displayed item.</td></tr>
+      <tr><td><code>CanDrop(obj)</code></td><td>Delegates validation to <code>ParentContainer</code>.</td></tr>
+      <tr><td><code>NativeOnDragEnter/Leave/Drop</code></td><td>Unreal drag/drop callbacks.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.3 <code>URPGObjectUI</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/RPGObjectUI.h/.cpp</code><br><strong>Inheritance:</strong> <code>UUserWidget</code></p>
+  <p>Displays one RPG item.</p>
+  <table>
+    <thead><tr><th>Member or method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>Icon</code></td><td>Bound item icon widget.</td></tr>
+      <tr><td><code>Name</code></td><td>Bound item name widget.</td></tr>
+      <tr><td><code>ParentSlot</code></td><td>Slot that owns this widget.</td></tr>
+      <tr><td><code>SetObject(obj)</code></td><td>Sets and renders item data.</td></tr>
+      <tr><td><code>GetObj()</code></td><td>Returns the currently displayed item.</td></tr>
+      <tr><td><code>NativeOnMouseButtonDoubleClick()</code></td><td>Handles or delegates double-click behavior.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.4 <code>UDragRPGObjectUI</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/DragRPGObjectUI.h/.cpp</code><br><strong>Inheritance:</strong> <code>URPGObjectUI</code></p>
+  <p>Adds drag initiation and drag cancellation behavior to an item display widget.</p>
+  <table>
+    <thead><tr><th>Method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>NativeOnMouseButtonDown()</code></td><td>Begins Unreal drag detection.</td></tr>
+      <tr><td><code>NativeOnDragDetected()</code></td><td>Creates or configures the drag/drop operation.</td></tr>
+      <tr><td><code>NativeOnDragCancelled()</code></td><td>Restores source widget state.</td></tr>
+      <tr><td><code>EndDrag()</code></td><td>Handles completion of dragging.</td></tr>
+      <tr><td><code>RestoreMouse(world)</code></td><td>Restores mouse capture/cursor behavior.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.5 <code>URPGObjectArrayUI</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/RPGObjectArrayUI.h/.cpp</code><br><strong>Inheritance:</strong> <code>UUserWidget</code>, <code>IDDContainer</code></p>
+  <p>Presents a dynamic <code>TArray&lt;URPGObject*&gt;</code> as a collection of drop slots.</p>
+  <table>
+    <thead><tr><th>Member or method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>Container</code></td><td>Parent panel for generated slots.</td></tr>
+      <tr><td><code>Prefab</code></td><td>Slot template to duplicate.</td></tr>
+      <tr><td><code>AllowedTypes</code></td><td>Bitmask of valid item types.</td></tr>
+      <tr><td><code>ReadOnly</code></td><td>Prevents modification of the backing array.</td></tr>
+      <tr><td><code>SetObjects(objects)</code></td><td>Assigns the backing array and rebuilds slots.</td></tr>
+      <tr><td><code>GetObjectsArray()</code></td><td>Returns the backing array pointer.</td></tr>
+      <tr><td><code>CanDrop(slot, obj)</code></td><td>Checks read-only state and item type.</td></tr>
+      <tr><td><code>Drop(slot, obj)</code></td><td>Moves or swaps item objects.</td></tr>
+      <tr><td><code>OnDoubleClicked(index)</code></td><td>Broadcasts a double-click event.</td></tr>
+      <tr><td><code>Refresh()</code></td><td>Recreates or updates displayed slots.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.6 <code>URPGEquipScreen</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/RPGEquipScreen.h/.cpp</code><br><strong>Inheritance:</strong> <code>UUserWidget</code>, <code>IDDContainer</code></p>
+  <p>Displays three equipment slots and applies equipped items to the character.</p>
+  <table>
+    <thead><tr><th>Index</th><th>Slot</th><th>Character property</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>Helmet</td><td><code>EquippedHelmet</code></td></tr>
+      <tr><td>1</td><td>Weapon</td><td><code>EquippedWeapon</code></td></tr>
+      <tr><td>2</td><td>Scroll</td><td><code>EquippedScroll</code></td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th>Method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>CanDrop(slot, obj)</code></td><td>Allows <code>nullptr</code> or the matching equipment type.</td></tr>
+      <tr><td><code>Drop(slot, obj)</code></td><td>Updates the matching character equipment field.</td></tr>
+      <tr><td><code>SetCharacter(character)</code></td><td>Assigns the character and synchronizes slot values.</td></tr>
+      <tr><td><code>GetObject(index)</code></td><td>Returns an equipped object by equipment index.</td></tr>
+      <tr><td><code>SetObject(index, object)</code></td><td>Sets character and visual state for an equipment slot.</td></tr>
+      <tr><td><code>OnDoubleClicked(index)</code></td><td>Broadcasts a double-click event.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.7 <code>UGameHUD</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/GameHUD.h/.cpp</code><br><strong>Inheritance:</strong> <code>UUserWidget</code></p>
+  <p>Top-level presenter that connects character state to belt, backpack, and equipment UI widgets.</p>
+  <table>
+    <thead><tr><th>Member or method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>Belt</code></td><td>Belt array widget.</td></tr>
+      <tr><td><code>BackPack</code></td><td>Backpack array widget.</td></tr>
+      <tr><td><code>EquipScreen</code></td><td>Equipment widget.</td></tr>
+      <tr><td><code>NativeConstruct()</code></td><td>Constructs UI and binds container events.</td></tr>
+      <tr><td><code>SetCharacter(character)</code></td><td>Assigns character state to all child widgets.</td></tr>
+      <tr><td><code>OnBackPackDoubleClick(index)</code></td><td>Processes a backpack double-click.</td></tr>
+      <tr><td><code>OnBeltDoubleClick(index)</code></td><td>Processes a belt double-click.</td></tr>
+      <tr><td><code>OnEquipmentDoubleClick(index)</code></td><td>Processes an equipment double-click.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.8 <code>UTabs</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/Tabs.h/.cpp</code><br><strong>Inheritance:</strong> <code>UUserWidget</code></p>
+  <table>
+    <thead><tr><th>Member or method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>Container</code></td><td>Panel holding generated tab buttons.</td></tr>
+      <tr><td><code>Prefab</code></td><td>Tab button template.</td></tr>
+      <tr><td><code>Names</code></td><td>Tab labels.</td></tr>
+      <tr><td><code>NativeConstruct()</code></td><td>Generates tab buttons.</td></tr>
+      <tr><td><code>OnTabClicked(button)</code></td><td>Changes selected tab state.</td></tr>
+      <tr><td><code>FOnTabSelected</code></td><td>Broadcasts the selected tab name.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.9 <code>UTabButton</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/TabButton.h/.cpp</code><br><strong>Inheritance:</strong> <code>UUserWidget</code></p>
+  <table>
+    <thead><tr><th>Member or method</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>Name</code></td><td>Text label.</td></tr>
+      <tr><td><code>Button</code></td><td>Native button control.</td></tr>
+      <tr><td><code>Select</code></td><td>Optional selection animation.</td></tr>
+      <tr><td><code>NativeConstruct()</code></td><td>Binds click behavior.</td></tr>
+      <tr><td><code>Init(name, parent)</code></td><td>Initializes label and parent tab container.</td></tr>
+      <tr><td><code>GetTabName()</code></td><td>Returns the tab label.</td></tr>
+      <tr><td><code>ShowSelect(on)</code></td><td>Shows or hides the selected state.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5. Blueprint Integration</h2>
+  <table>
+    <thead><tr><th>C++ class</th><th>Blueprint asset</th></tr></thead>
+    <tbody>
+      <tr><td><code>UDDSlot</code></td><td><code>BP_Slot</code></td></tr>
+      <tr><td><code>UDragRPGObjectUI</code></td><td><code>BP_RPGObjectUI</code></td></tr>
+      <tr><td><code>URPGObjectArrayUI</code></td><td><code>BP_Inventory</code></td></tr>
+      <tr><td><code>URPGEquipScreen</code></td><td><code>BP_EquipScreen</code></td></tr>
+      <tr><td><code>UGameHUD</code></td><td><code>BP_GameHUD</code></td></tr>
+      <tr><td><code>UTabButton</code></td><td><code>BP_TabButton</code></td></tr>
+      <tr><td><code>UTabs</code></td><td><code>BP_Tabs</code></td></tr>
+      <tr><td><code>URPGObject</code></td><td>Data assets such as Sword, Helmet, Potions, and Scroll</td></tr>
+    </tbody>
+  </table>
+  <p>Blueprint assets provide layout, bound widget references, icons, animation assets, character data assignment, and event wiring.</p>
+
+  <h2>6. Item Data Configuration</h2>
+  <p>Configured data assets under <code>Content/DragAndDrop/Data</code> include <code>Sword</code>, <code>Flamberge</code>, <code>Helmet</code>, <code>LeatherCap</code>, <code>HealingPotion</code>, <code>ManaPotion</code>, <code>ScrollOfIdentify</code>, and <code>TownPortal</code>. They hold an icon and an <code>ERPGItemType</code> value. The UI consumes these values for slot compatibility and display.</p>
+
+  <h2>7. End-to-End Design Flow</h2>
+  <pre>URPGObject data asset
+        |
+        v
+URPGObjectUI / UDragRPGObjectUI
+        |
+        | drag operation
+        v
+UDDSlot
+        |
+        | validate
+        v
+IDDContainer
+  |-- URPGObjectArrayUI
+  +-- URPGEquipScreen
+        |
+        | mutate
+        v
+ADragAndDropCharacter</pre>
+
+  <p>Dragging a weapon follows this sequence:</p>
+  <ol>
+    <li><code>UDragRPGObjectUI</code> creates a drag operation carrying its <code>URPGObject</code>.</li>
+    <li>The pointer enters a <code>UDDSlot</code>.</li>
+    <li>The slot delegates validation to <code>ParentContainer</code>.</li>
+    <li><code>URPGEquipScreen</code> accepts the item only for the weapon slot.</li>
+    <li><code>URPGEquipScreen::Drop()</code> writes <code>EquippedWeapon</code>.</li>
+    <li>The weapon slot refreshes to display the updated item.</li>
+  </ol>
+
+  <h2>8. Key Design Characteristics</h2>
+  <ul>
+    <li><strong>Unreal object model:</strong> Uses <code>UCLASS</code>, <code>UPROPERTY</code>, delegates, and <code>GENERATED_BODY</code>.</li>
+    <li><strong>Loose UI coupling:</strong> Slots communicate through <code>IDDContainer</code>.</li>
+    <li><strong>State ownership:</strong> Inventory and equipment state belong to <code>ADragAndDropCharacter</code>.</li>
+    <li><strong>UI presentation:</strong> Inventory widgets maintain references to backing arrays and render them as slots.</li>
+    <li><strong>Data-oriented items:</strong> Items are Unreal <code>UDataAsset</code> objects containing icon and type metadata.</li>
+    <li><strong>Blueprint/C++ cooperation:</strong> C++ implements behavior while Blueprint supplies layout, animation, and configuration.</li>
+  </ul>
+
+  <h2>9. Architectural Considerations</h2>
+  <blockquote><code>IDDContainer</code> is a native C++ interface rather than a <code>UInterface</code>; implementations must forward delegate and widget events explicitly.</blockquote>
+  <ul>
+    <li>Several member pointers require lifetime and initialization checks in all paths.</li>
+    <li><code>URPGObjectArrayUI::Objects</code> and <code>Slots</code> should remain synchronized during refresh operations.</li>
+    <li>Read-only array containers should reject drops without mutating the backing array.</li>
+    <li>Character state changes require explicit slot/widget refresh behavior.</li>
+    <li>Double-click transfers would benefit from centralized movement logic instead of separate HUD callbacks.</li>
+  </ul>
+</body>
+</html>
