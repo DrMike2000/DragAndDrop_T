@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical Design Document — DragAndDrop_T stacks_TDD</title>
+  <style>
+    :root { color-scheme: light; --ink:#1f2937; --muted:#4b5563; --line:#d1d5db; --heading:#111827; --accent:#1d4ed8; --code:#f3f4f6; }
+    body { max-width:1100px; margin:0 auto; padding:32px; color:var(--ink); font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    h1,h2,h3,h4 { color:var(--heading); line-height:1.25; }
+    h2 { margin-top:36px; border-bottom:1px solid var(--line); padding-bottom:8px; }
+    h3 { margin-top:26px; }
+    code { background:var(--code); border-radius:4px; padding:2px 5px; }
+    pre { overflow:auto; background:var(--code); border:1px solid var(--line); border-radius:6px; padding:16px; }
+    table { width:100%; border-collapse:collapse; margin:14px 0 22px; }
+    th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+    th { background:#f9fafb; }
+    .meta { color:var(--muted); }
+    .note { border-left:4px solid var(--accent); background:#eff6ff; padding:10px 16px; }
+  </style>
+</head>
+<body>
+  <h1>Technical Design Document</h1>
+  <p class="meta"><strong>Project:</strong> DragAndDrop_T<br>
+    <strong>Branch:</strong> <code>stacks_TDD</code><br>
+    <strong>Repository:</strong> <a href="https://github.com/DrMike2000/DragAndDrop_T/tree/stacks_TDD">DrMike2000/DragAndDrop_T</a><br>
+    <strong>Branch revision reviewed:</strong> <a href="https://github.com/DrMike2000/DragAndDrop_T/commit/b8e544769f816437da27e3deb3f0cc1d87b2b55a">b8e5447</a><br>
+    <strong>Engine:</strong> Unreal Engine 5.5</p>
+
+  <h2>1. Purpose and Scope</h2>
+  <p>This document describes the item-stack inventory implementation present on <code>stacks_TDD</code>. The branch extends the earlier drag-and-drop inventory with per-slot stack counts, stack-aware validation and transfers, stack merging, and splitting within an inventory. It also documents how the new inventory data model connects to the character, UI, equipment screen, and drag/drop slots.</p>
+  <p>This is a description of the branch implementation, not a claim that every behavior has been runtime-tested. See <a href="CHANGELOG.html">CHANGELOG.html</a> for the branch change summary and implementation notes.</p>
+
+  <h2>2. Architecture</h2>
+  <pre>URPGObject (item definition: icon, type)
+        |
+        v
+FInventoryItem (Item pointer + Stacks)
+        |
+        v
+FInventory (array of FInventoryItem)
+        |
+        +-------------------------------+
+        |                               |
+ADragAndDropCharacter            UInventoryUI
+  Belt / BackPack                    | implements IDDContainer
+        |                             | owns slot widgets and display refresh
+        +------------- UGameHUD ------+
+                                      |
+                         UDDSlot -----+----- URPGEquipScreen
+                           |                 (non-stack equipment destinations)
+                           +-- URPGObjectUI / UDragRPGObjectUI</pre>
+  <p>The character owns the persistent belt and backpack data. <code>UInventoryUI</code> holds a non-owning pointer to an <code>FInventory</code> and renders each entry as a slot. <code>UDDSlot</code> remains the drag/drop event boundary; it obtains stack counts from the dragged item widget and delegates policy to <code>IDDContainer</code>.</p>
+
+  <h2>3. Data Model</h2>
+  <h3>3.1 <code>FInventoryItem</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/Inventory.h</code>. A Blueprint-visible struct describing one slot.</p>
+  <table><thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+    <tr><td><code>Item</code></td><td><code>URPGObject*</code></td><td><code>nullptr</code></td><td>Item definition in this slot; null denotes an empty slot.</td></tr>
+    <tr><td><code>Stacks</code></td><td><code>int32</code></td><td><code>1</code></td><td>Quantity represented by the slot.</td></tr>
+  </tbody></table>
+
+  <h3>3.2 <code>FInventory</code></h3>
+  <p>A Blueprint-visible value type containing <code>TArray&lt;FInventoryItem&gt; Items</code>. It replaces the character's former arrays of item pointers for belt and backpack state.</p>
+
+  <h3>3.3 <code>URPGObject</code> and <code>ERPGItemType</code></h3>
+  <p><code>URPGObject</code> remains a <code>UDataAsset</code> describing item identity and presentation, with an icon and item type (Potion, Helmet, Weapon, or Scroll). Stack quantity is not stored on the shared data asset; it belongs to each <code>FInventoryItem</code> slot.</p>
+
+  <h2>4. Classes and Public Interfaces</h2>
+  <h3>4.1 <code>ADragAndDropCharacter</code></h3>
+  <p>Continues to own the player-facing RPG state. Equipment remains represented by individual item pointers; belt and backpack now use <code>FInventory</code>.</p>
+  <table><thead><tr><th>Public member</th><th>Type</th><th>Role</th></tr></thead><tbody>
+    <tr><td><code>EquippedHelmet</code></td><td><code>URPGObject*</code></td><td>Equipped helmet.</td></tr>
+    <tr><td><code>EquippedWeapon</code></td><td><code>URPGObject*</code></td><td>Equipped weapon.</td></tr>
+    <tr><td><code>EquippedScroll</code></td><td><code>URPGObject*</code></td><td>Equipped scroll.</td></tr>
+    <tr><td><code>Belt</code></td><td><code>FInventory</code></td><td>Stack-capable belt slots.</td></tr>
+    <tr><td><code>BackPack</code></td><td><code>FInventory</code></td><td>Stack-capable backpack slots.</td></tr>
+  </tbody></table>
+  <p>Camera accessors and the enhanced-input methods are unchanged in purpose from the earlier design. The character is supplied to the HUD, which binds the UI to its inventory instances.</p>
+
+  <h3>4.2 <code>IDDContainer</code></h3>
+  <p>Native interface in <code>DDSlot.h</code>, implemented by inventory and equipment widgets.</p>
+  <table><thead><tr><th>Method</th><th>Contract</th></tr></thead><tbody>
+    <tr><td><code>CanDrop(UDDSlot* slot, URPGObject* obj, int32 stacks)</code></td><td>Validate a proposed drop, including source quantity.</td></tr>
+    <tr><td><code>Drop(UDDSlot* slot, URPGObject* obj)</code></td><td>Apply a slot item change to the container's backing state.</td></tr>
+    <tr><td><code>IsReadOnly()</code></td><td>Indicate whether the container is immutable through UI interaction.</td></tr>
+    <tr><td><code>OnDoubleClicked(int index)</code></td><td>Forward an item double-click to the owning UI flow.</td></tr>
+    <tr><td><code>AsInventoryUI()</code></td><td>Return this as <code>UInventoryUI</code> for stack-aware container operations; default returns null.</td></tr>
+  </tbody></table>
+  <p>The extra <code>stacks</code> argument allows a non-stacking destination to distinguish a single item from a multi-item source stack.</p>
+
+  <h3>4.3 <code>UInventoryUI</code></h3>
+  <p><strong>Location:</strong> <code>Source/DragAndDrop/UI/InventoryUI.h/.cpp</code>. Stack-aware replacement inventory widget; derives from <code>UUserWidget</code> and implements <code>IDDContainer</code>.</p>
+  <table><thead><tr><th>Public member or method</th><th>Description</th></tr></thead><tbody>
+    <tr><td><code>Container</code>, <code>Prefab</code></td><td>Bound panel and slot template used to create the grid.</td></tr>
+    <tr><td><code>AllowedTypes</code></td><td>Bitmask for item categories accepted by this inventory.</td></tr>
+    <tr><td><code>ReadOnly</code></td><td>When true, UI changes do not mutate inventory state.</td></tr>
+    <tr><td><code>SetInventory(FInventory*)</code></td><td>Bind to character inventory data and create slot widgets.</td></tr>
+    <tr><td><code>GetInventory()</code></td><td>Return the bound inventory pointer.</td></tr>
+    <tr><td><code>AsInventoryUI()</code></td><td>Return this instance via the <code>IDDContainer</code> interface.</td></tr>
+    <tr><td><code>CanDrop(slot, obj, stacks)</code></td><td>Accept empty items/read-only previews, otherwise validate item type against <code>AllowedTypes</code>.</td></tr>
+    <tr><td><code>Drop(slot, obj)</code></td><td>Write the slot's item pointer to the bound <code>FInventory</code>; reset count when emptied.</td></tr>
+    <tr><td><code>GetStacks(index)</code></td><td>Return a valid count for an occupied slot; empty/invalid slots report one for drag validation.</td></tr>
+    <tr><td><code>SetStacks(index, stacks)</code></td><td>Set a count on an occupied slot, clamped to at least one; empty slots normalize to one.</td></tr>
+    <tr><td><code>Refresh()</code></td><td>Update existing slot widgets from the backing inventory.</td></tr>
+    <tr><td><code>OnDoubleClick</code></td><td>Dynamic multicast delegate broadcasting the clicked slot index.</td></tr>
+  </tbody></table>
+  <p><code>SetInventory</code> stores a non-owning pointer. The caller (normally <code>ADragAndDropCharacter</code>) must outlive the widget or rebind it before the inventory is accessed.</p>
+
+  <h3>4.4 <code>UDDSlot</code></h3>
+  <p>Reusable slot widget and drag/drop coordinator. It implements Unreal drag enter, leave, and drop callbacks. The source quantity comes from <code>URPGObjectUI::GetStackCount()</code>. It queries both destination and source container policies and handles container-aware stack operations.</p>
+  <table><thead><tr><th>Public method/property</th><th>Description</th></tr></thead><tbody>
+    <tr><td><code>CanDrop(URPGObject*, int32 stacks = 1)</code></td><td>Delegate item and count validation to <code>ParentContainer</code>.</td></tr>
+    <tr><td><code>SetObject(URPGObject*)</code></td><td>Update the visual item (unless parent is read-only) and notify the parent container.</td></tr>
+    <tr><td><code>Index</code></td><td>Logical slot index used by backing containers.</td></tr>
+    <tr><td><code>ParentContainer</code></td><td>Policy/state owner implementing <code>IDDContainer</code>.</td></tr>
+    <tr><td><code>Object</code></td><td>Bound item widget for this slot.</td></tr>
+  </tbody></table>
+  <p><strong>Drop behavior:</strong> identical item assets merge when both ends are inventory widgets; an occupied same-inventory item can be split to an empty slot; multi-item stacks dropped into an empty non-inventory destination transfer one item and retain the remainder; a multi-item stack cannot be dropped onto an occupied non-stacking destination. Other valid drops swap/move items and refresh affected inventory UI.</p>
+
+  <h3>4.5 <code>URPGObjectUI</code> and <code>UDragRPGObjectUI</code></h3>
+  <p><code>URPGObjectUI</code> presents an item icon and name. Its stack-specific additions are an optional Blueprint-bound <code>UTextBlock* Stacks</code>, <code>SetObject(URPGObject*, int32 stackCount = 1)</code>, and <code>GetStackCount()</code>. It clamps displayed counts to at least one and displays <code>xN</code> only when the item is present and the count exceeds one; otherwise the optional text is hidden/cleared.</p>
+  <p><code>UDragRPGObjectUI</code> continues to specialize the base item widget with mouse drag detection, drag operation creation, cancellation, and end-of-drag cleanup. Dragging from an item not backed by <code>UInventoryUI</code> is treated as a single-item source by the slot drop logic.</p>
+
+  <h3>4.6 <code>URPGEquipScreen</code></h3>
+  <p>Implements <code>IDDContainer</code> for helmet, weapon, and scroll equipment slots. It validates item type as before, and receives the dragged stack count. A multi-stack item is rejected when the equipment destination is occupied; an empty compatible equipment slot may accept one item from a larger stack. Equipment itself stores an item pointer, not a stack count.</p>
+  <p>Public operations include <code>CanDrop(slot, obj, stacks)</code>, <code>Drop(slot, obj)</code>, <code>SetCharacter(character)</code>, <code>GetObject(index)</code>, <code>SetObject(index, object)</code>, and the double-click delegate path. Equipment indices remain 0=helmet, 1=weapon, 2=scroll.</p>
+
+  <h3>4.7 <code>UGameHUD</code></h3>
+  <p>Owns the top-level UI bindings. Its belt and backpack properties are now <code>UInventoryUI*</code>; the equipment widget remains <code>URPGEquipScreen*</code>. <code>SetCharacter()</code> binds each inventory widget to <code>Character-&gt;Belt</code> and <code>Character-&gt;BackPack</code> and passes the character to the equipment screen. Double-click handlers transfer an item or stack between containers/equipment, resetting emptied slot structs and refreshing affected views.</p>
+
+  <h3>4.8 Other classes</h3>
+  <p><code>UTabs</code> and <code>UTabButton</code> provide the independent tab selection UI. <code>ADragAndDropGameMode</code> configures the game's default pawn. Their core responsibilities are not changed by stack support.</p>
+
+  <h2>5. Stack Interaction Rules</h2>
+  <table><thead><tr><th>Source and destination</th><th>Result in branch implementation</th></tr></thead><tbody>
+    <tr><td>Inventory stack onto identical item in another inventory</td><td>Counts are added to the target; source slot is emptied.</td></tr>
+    <tr><td>Multi-stack item onto empty slot in the same inventory</td><td>Split approximately in half; destination receives the extra item when the count is odd. Example: 5 becomes source 2 and target 3.</td></tr>
+    <tr><td>Multi-stack item onto empty non-stacking slot</td><td>One item moves to target; source retains the remaining count.</td></tr>
+    <tr><td>Multi-stack item onto occupied non-stacking slot</td><td>Drop is rejected.</td></tr>
+    <tr><td>Single item between valid slots</td><td>Move/swap follows normal slot behavior.</td></tr>
+    <tr><td>Drag from non-inventory source</td><td>Source count is treated as one.</td></tr>
+  </tbody></table>
+  <p class="note"><strong>Implementation detail:</strong> stack count belongs to each inventory slot, not to the shared item data asset. Equipment destinations have no stack field.</p>
+
+  <h2>6. Runtime Flow</h2>
+  <ol>
+    <li><code>UGameHUD::SetCharacter()</code> binds the UI to character inventory and equipment.</li>
+    <li><code>UInventoryUI::CreateSlots()</code> creates a slot for each <code>FInventoryItem</code> and passes both item and count to the item widget.</li>
+    <li><code>URPGObjectUI</code> renders the icon/name and optional <code>xN</code> stack label.</li>
+    <li><code>UDragRPGObjectUI</code> starts a drag whose payload identifies the source slot.</li>
+    <li><code>UDDSlot</code> reads the source object/count and queries destination/source container acceptance.</li>
+    <li>On drop, slot/container operations mutate item pointers and counts; affected inventory views refresh.</li>
+    <li>Double-click callbacks are routed through container delegates to HUD transfer handlers.</li>
+  </ol>
+
+  <h2>7. Blueprint and Asset Requirements</h2>
+  <ul>
+    <li>The inventory widget Blueprint must bind <code>Container</code> and <code>Prefab</code>.</li>
+    <li>The slot template must bind its <code>Object</code> widget.</li>
+    <li>The item widget must bind <code>Icon</code> and <code>Name</code>; <code>Stacks</code> is optional and may be absent.</li>
+    <li>HUD Blueprint inventory children must use the stack-aware <code>UInventoryUI</code> type.</li>
+    <li>Character inventory arrays must be populated with <code>FInventoryItem</code> entries. Empty slots use a null item and a normalized stack count of one.</li>
+    <li>Allowed type masks must be configured for each inventory/palette as appropriate.</li>
+  </ul>
+
+  <h2>8. Constraints and Review Notes</h2>
+  <ul>
+    <li><code>FInventory*</code> in <code>UInventoryUI</code> is non-owning; lifetime must be managed by the character or another owner.</li>
+    <li><code>IDDContainer</code> is a native interface, not a reflected <code>UInterface</code>.</li>
+    <li>The stack merge code compares item object identity and has no maximum-stack limit or overflow policy.</li>
+    <li>Several widget operations assume Blueprint-bound children exist. Runtime layouts should be checked for null bindings.</li>
+    <li>The source/target stack rules should be covered by automated or manual tests for same-inventory split, merge, empty equipment transfer, occupied equipment rejection, and single-item swaps.</li>
+    <li>The branch's latest commit is titled “Fix same-inventory stack split count handling.” Verify odd/even split behavior and visual refresh in the target Unreal project before release.</li>
+  </ul>
+</body>
+</html>

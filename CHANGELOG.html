@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Changelog — DragAndDrop_T stacks_TDD</title>
+  <style>
+    :root { --ink:#1f2937; --muted:#4b5563; --line:#d1d5db; --heading:#111827; --accent:#1d4ed8; --code:#f3f4f6; }
+    body { max-width:1000px; margin:0 auto; padding:32px; color:var(--ink); font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    h1,h2,h3 { color:var(--heading); line-height:1.25; }
+    h2 { margin-top:34px; border-bottom:1px solid var(--line); padding-bottom:8px; }
+    code { background:var(--code); border-radius:4px; padding:2px 5px; }
+    table { width:100%; border-collapse:collapse; margin:14px 0 22px; }
+    th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+    th { background:#f9fafb; }
+    .meta { color:var(--muted); }
+    .note { border-left:4px solid var(--accent); background:#eff6ff; padding:10px 16px; }
+  </style>
+</head>
+<body>
+  <h1>Changelog</h1>
+  <p class="meta"><strong>Project:</strong> DragAndDrop_T<br>
+    <strong>Branch:</strong> <code>stacks_TDD</code><br>
+    <strong>Repository comparison:</strong> <a href="https://github.com/DrMike2000/DragAndDrop_T/compare/main...stacks_TDD">main...stacks_TDD</a><br>
+    <strong>Latest branch commit reviewed:</strong> <a href="https://github.com/DrMike2000/DragAndDrop_T/commit/b8e544769f816437da27e3deb3f0cc1d87b2b55a">b8e5447 — Fix same-inventory stack split count handling</a></p>
+  <p>This changelog summarizes the branch changes visible in the comparison with <code>main</code>. It is organized by feature rather than attempting to assign every change to an individual intermediate commit.</p>
+
+  <h2>Added</h2>
+  <ul>
+    <li><strong>Inventory stack data model:</strong> Added Blueprint-visible <code>FInventoryItem</code> with <code>URPGObject* Item</code> and <code>int32 Stacks</code>, plus <code>FInventory</code> containing an item array.</li>
+    <li><strong>Stack-aware inventory widgets:</strong> Added <code>UInventoryUI</code> with inventory binding, grid slot creation, item/stack refresh, stack getters/setters, allowed-type filtering, and double-click event forwarding.</li>
+    <li><strong>Stack display:</strong> Added an optional <code>Stacks</code> text widget to <code>URPGObjectUI</code>. Counts above one are shown as <code>xN</code>; single or empty slots hide the stack label.</li>
+    <li><strong>Container identity access:</strong> Added <code>IDDContainer::AsInventoryUI()</code> so drag/drop code can distinguish stack-capable inventory containers from equipment.</li>
+    <li><strong>Stack-aware drop validation:</strong> Extended <code>CanDrop</code> with a stack-count argument and wired source stack counts into drag enter/drop checks.</li>
+  </ul>
+
+  <h2>Changed</h2>
+  <ul>
+    <li><strong>Character state:</strong> Replaced the character's belt and backpack arrays of item pointers with <code>FInventory</code> values. Equipment remains separate item pointers.</li>
+    <li><strong>HUD bindings:</strong> Replaced belt/backpack <code>URPGObjectArrayUI</code> bindings with <code>UInventoryUI</code> and bound them to the character's inventory structs.</li>
+    <li><strong>Drop behavior:</strong> Added identical-item stack merging, same-inventory splitting, one-item transfer into empty non-stacking slots, and rejection of multi-stack drops onto occupied non-stacking slots.</li>
+    <li><strong>Double-click transfers:</strong> Updated HUD handlers to read/write inventory item structs and refresh affected views; equipment transfers initialize inventory counts to one.</li>
+    <li><strong>Equipment validation:</strong> Updated the equipment screen interface to receive stack counts and prevent a multi-stack source from replacing an occupied equipment slot.</li>
+    <li><strong>Defensive handling:</strong> Improved several null/index checks in drag/drop and inventory paths, and reset stack counts when inventory slots are emptied.</li>
+  </ul>
+
+  <h2>Fixed</h2>
+  <ul>
+    <li><strong>Same-inventory split count handling:</strong> The latest branch commit specifically addresses split-count handling when a stack is split within the same inventory. The current implementation computes the source share as <code>count / 2</code> and the destination share as <code>(count + 1) / 2</code>, giving the destination the extra item for odd counts.</li>
+  </ul>
+
+  <h2>Behavior summary</h2>
+  <table><thead><tr><th>Operation</th><th>Expected branch behavior</th></tr></thead><tbody>
+    <tr><td>Merge identical inventory items</td><td>Target count increases by source count; source slot is cleared.</td></tr>
+    <tr><td>Split a stack into an empty slot in the same inventory</td><td>Split as evenly as possible; destination receives the odd remainder.</td></tr>
+    <tr><td>Drop multiple items into an empty equipment slot</td><td>One item moves to equipment; remaining count stays in inventory.</td></tr>
+    <tr><td>Drop multiple items onto occupied equipment</td><td>Rejected.</td></tr>
+    <tr><td>Move one item between compatible slots</td><td>Normal move/swap behavior.</td></tr>
+  </tbody></table>
+
+  <h2>Files and areas affected</h2>
+  <ul>
+    <li><code>Source/DragAndDrop/Inventory.h</code> — inventory structs.</li>
+    <li><code>Source/DragAndDrop/DragAndDropCharacter.h</code> — belt/backpack state type.</li>
+    <li><code>Source/DragAndDrop/UI/InventoryUI.h/.cpp</code> — new stack-aware UI container.</li>
+    <li><code>Source/DragAndDrop/UI/DDSlot.h/.cpp</code> — stack-aware validation and drop transitions.</li>
+    <li><code>Source/DragAndDrop/UI/RPGObjectUI.h/.cpp</code> — stack count storage and display.</li>
+    <li><code>Source/DragAndDrop/UI/GameHUD.h/.cpp</code> — new inventory bindings and transfers.</li>
+    <li><code>Source/DragAndDrop/UI/RPGEquipScreen.h/.cpp</code> — count-aware equipment validation.</li>
+    <li><code>Source/DragAndDrop/UI/RPGObjectArrayUI.h/.cpp</code> — interface signature compatibility updates for <code>IDDContainer</code>.</li>
+    <li><code>TDD.txt</code> — implementation requirements/feature checklist associated with the stack work.</li>
+  </ul>
+
+  <h2>Verification notes</h2>
+  <p class="note">The repository comparison and source files were reviewed; no Unreal build or runtime test was performed for this changelog. Recommended checks include stack merge, even and odd same-inventory split, one-item equipment transfer with remainder, occupied equipment rejection, and single-item swaps across inventory/equipment.</p>
+</body>
+</html>
