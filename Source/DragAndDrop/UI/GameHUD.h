@@ -39,5 +39,8 @@ protected:
 	UFUNCTION()
 	void OnEquipmentDoubleClick(int index);
 
+	UFUNCTION()
+	void OnBackPackDropInWorld(int index);
+
 	TWeakObjectPtr<ADragAndDropCharacter> Character;
 };

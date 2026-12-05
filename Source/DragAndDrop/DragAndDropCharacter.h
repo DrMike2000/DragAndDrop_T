@@ -54,6 +54,18 @@ public:
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=RPG)
 	FInventory BackPack;
 
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=RPG)
+	TSubclassOf<class ARPGItemActor> ItemActorClass;
+
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=RPG)
+	float DropDistance = 150.0f;
+
+	UFUNCTION(BlueprintCallable, Category=RPG)
+	bool AddItemToBackPack(class URPGObject* Item, int Stacks = 1);
+
+	UFUNCTION(BlueprintCallable, Category=RPG)
+	class ARPGItemActor* DropItemInFront(class URPGObject* Item);
+
 protected:
 
 	/** Called for movement input */

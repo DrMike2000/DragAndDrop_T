@@ -11,7 +11,21 @@
 void UInventoryUI::SetInventory(FInventory* inventory)
 {
 	Inventory = inventory;
+	if (Inventory)
+	{
+		OnChangedHandle = Inventory->OnChanged.AddUObject(this, &UInventoryUI::Refresh);
+	}
 	CreateSlots();
+}
+
+void UInventoryUI::UnbindInventory()
+{
+	if (Inventory && OnChangedHandle.IsValid())
+	{
+		Inventory->OnChanged.Remove(OnChangedHandle);
+		OnChangedHandle.Reset();
+	}
+	Inventory = nullptr;
 }
 
 bool UInventoryUI::CanDrop(UDDSlot* slot, URPGObject* obj, int stacks)
@@ -47,6 +61,16 @@ int UInventoryUI::GetStacks(UDDSlot* slot)
 		return invItem.Item != nullptr ? FMath::Max(1, invItem.Stacks) : 0;
 	}
 	return 0;
+}
+
+bool UInventoryUI::OnDroppedInWorld(UDDSlot* slot)
+{
+	if (!ReadOnly && slot && OnDropInWorld.IsBound())
+	{
+		OnDropInWorld.Broadcast(slot->Index);
+		return true;
+	}
+	return false;
 }
 
 void UInventoryUI::OnDoubleClicked(int index)

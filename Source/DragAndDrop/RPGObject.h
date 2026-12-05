@@ -30,4 +30,7 @@ public:
 
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	TEnumAsByte<ERPGItemType> ItemType;
+
+	UPROPERTY(BlueprintReadWrite, EditAnywhere)
+	class UStaticMesh* StaticMesh = nullptr;
 };

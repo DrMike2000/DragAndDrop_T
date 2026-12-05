@@ -30,6 +30,7 @@ public:
 	bool ReadOnly = false;
 
 	void SetInventory(FInventory* inventory);
+	void UnbindInventory();
 	FInventory* GetInventory() { return Inventory; }
 
 	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj, int stacks = 1) override;
@@ -37,10 +38,14 @@ public:
 	virtual bool IsReadOnly() override { return ReadOnly; }
 	virtual bool SupportsStacks() override { return true; }
 	virtual int GetStacks(class UDDSlot* slot) override;
+	virtual bool OnDroppedInWorld(class UDDSlot* slot) override;
 	virtual void OnDoubleClicked(int index) override;
 
 	DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDoubleClick, int, index);
 	FOnDoubleClick OnDoubleClick;
+
+	DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDropInWorld, int, index);
+	FOnDropInWorld OnDropInWorld;
 
 	void Refresh();
 
@@ -48,5 +53,6 @@ protected:
 	void CreateSlots();
 
 	FInventory* Inventory = nullptr;
+	FDelegateHandle OnChangedHandle;
 	TArray<class UDDSlot*> Slots;
 };
