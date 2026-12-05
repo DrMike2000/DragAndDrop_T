@@ -26,8 +26,10 @@ public:
 	virtual void NativeOnDragCancelled(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 
 	void EndDrag();
+	void NotifyDropAttemptedOnSlot() { bWasOverSlotOnDrop = true; }
 	static void RestoreMouse(UWorld* world);
 	
 protected:
 	class UPanelWidget* ParentContainer;
+	bool bWasOverSlotOnDrop = false;
 };

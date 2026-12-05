@@ -14,6 +14,7 @@ public:
 	virtual bool IsReadOnly() = 0;
 	virtual bool SupportsStacks() { return false; }
 	virtual int GetStacks(class UDDSlot* slot) { return 1; }
+	virtual bool OnDroppedInWorld(class UDDSlot* slot) { return false; }
 	virtual void OnDoubleClicked(int index) = 0;
 };
 

@@ -11,12 +11,19 @@ void UGameHUD::NativeConstruct()
    Super::NativeConstruct();
 
    BackPack->OnDoubleClick.AddDynamic(this, &UGameHUD::OnBackPackDoubleClick);
+   BackPack->OnDropInWorld.AddDynamic(this, &UGameHUD::OnBackPackDropInWorld);
    Belt->OnDoubleClick.AddDynamic(this, &UGameHUD::OnBeltDoubleClick);
    EquipScreen->OnDoubleClick.AddDynamic(this, &UGameHUD::OnEquipmentDoubleClick);
 }
 
 void UGameHUD::SetCharacter(ADragAndDropCharacter* ch)
 {
+   if (Character.IsValid())
+   {
+      BackPack->UnbindInventory();
+      Belt->UnbindInventory();
+   }
+
    Character = ch;
    if (ch)
    {
@@ -61,32 +68,12 @@ void UGameHUD::OnBackPackDoubleClick(int index)
          {
          case Potion:
          {
-            // First try to stack onto an identical potion already in the belt
-            for (int swapIndex = 0; swapIndex < Character->Belt.Items.Num(); swapIndex++)
+            if (Character->Belt.AddItem(obj, bpStacks))
             {
-               if (Character->Belt.Items[swapIndex].Item == obj)
-               {
-                  Character->Belt.Items[swapIndex].Stacks = FMath::Max(1, Character->Belt.Items[swapIndex].Stacks) + bpStacks;
-                  bpItem.Item = nullptr;
-                  bpItem.Stacks = 0;
-                  BackPack->Refresh();
-                  Belt->Refresh();
-                  return;
-               }
-            }
-            // Otherwise move into the first empty slot in the belt
-            for (int swapIndex = 0; swapIndex < Character->Belt.Items.Num(); swapIndex++)
-            {
-               if (Character->Belt.Items[swapIndex].Item == nullptr)
-               {
-                  Character->Belt.Items[swapIndex].Item = obj;
-                  Character->Belt.Items[swapIndex].Stacks = bpStacks;
-                  bpItem.Item = nullptr;
-                  bpItem.Stacks = 0;
-                  BackPack->Refresh();
-                  Belt->Refresh();
-                  return;
-               }
+               bpItem.Item = nullptr;
+               bpItem.Stacks = 0;
+               BackPack->Refresh();
+               return;
             }
          }
          break;
@@ -121,33 +108,11 @@ void UGameHUD::OnBeltDoubleClick(int index)
          return;
 
       const int beltStacks = FMath::Max(1, beltItem.Stacks);
-
-      // First try to stack onto an identical item in the backpack
-      for (int swapIndex = 0; swapIndex < Character->BackPack.Items.Num(); swapIndex++)
+      if (Character->BackPack.AddItem(obj, beltStacks))
       {
-         if (Character->BackPack.Items[swapIndex].Item == obj)
-         {
-            Character->BackPack.Items[swapIndex].Stacks = FMath::Max(1, Character->BackPack.Items[swapIndex].Stacks) + beltStacks;
-            beltItem.Item = nullptr;
-            beltItem.Stacks = 0;
-            BackPack->Refresh();
-            Belt->Refresh();
-            return;
-         }
-      }
-
-      for (int swapIndex = 0; swapIndex < Character->BackPack.Items.Num(); swapIndex++)
-      {
-         if (Character->BackPack.Items[swapIndex].Item == nullptr)
-         {
-            Character->BackPack.Items[swapIndex].Item = obj;
-            Character->BackPack.Items[swapIndex].Stacks = beltStacks;
-            beltItem.Item = nullptr;
-            beltItem.Stacks = 0;
-            BackPack->Refresh();
-            Belt->Refresh();
-            return;
-         }
+         beltItem.Item = nullptr;
+         beltItem.Stacks = 0;
+         Belt->Refresh();
       }
    }
 }
@@ -161,28 +126,35 @@ void UGameHUD::OnEquipmentDoubleClick(int index)
       if (!eqObj)
          return;
 
-      // First try to stack onto an identical item in the backpack
-      for (int swapIndex = 0; swapIndex < Character->BackPack.Items.Num(); swapIndex++)
+      if (Character->BackPack.AddItem(eqObj, 1))
       {
-         if (Character->BackPack.Items[swapIndex].Item == eqObj)
-         {
-            Character->BackPack.Items[swapIndex].Stacks = FMath::Max(1, Character->BackPack.Items[swapIndex].Stacks) + 1;
-            EquipScreen->SetObject(index, nullptr);
-            BackPack->Refresh();
-            return;
-         }
+         EquipScreen->SetObject(index, nullptr);
       }
+   }
+}
 
-      for (int swapIndex = 0; swapIndex < Character->BackPack.Items.Num(); swapIndex++)
+void UGameHUD::OnBackPackDropInWorld(int index)
+{
+   if (Character.IsValid() && Character->BackPack.Items.IsValidIndex(index))
+   {
+      FInventoryItem& bpItem = Character->BackPack.Items[index];
+      URPGObject* obj = bpItem.Item;
+      if (obj)
       {
-         if (Character->BackPack.Items[swapIndex].Item == nullptr)
+         Character->DropItemInFront(obj);
+
+         const int currentStacks = FMath::Max(1, bpItem.Stacks);
+         if (currentStacks > 1)
          {
-            Character->BackPack.Items[swapIndex].Item = eqObj;
-            Character->BackPack.Items[swapIndex].Stacks = 1;
-            EquipScreen->SetObject(index, nullptr);
-            BackPack->Refresh();
-            return;
+            bpItem.Stacks = currentStacks - 1;
          }
+         else
+         {
+            bpItem.Item = nullptr;
+            bpItem.Stacks = 0;
+         }
+
+         BackPack->Refresh();
       }
    }
 }

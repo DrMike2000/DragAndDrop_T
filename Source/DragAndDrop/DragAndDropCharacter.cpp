@@ -9,6 +9,8 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Kismet/GameplayStatics.h"
+#include "RPGItemActor.h"
 
 
 //////////////////////////////////////////////////////////////////////////
@@ -59,11 +61,44 @@ void ADragAndDropCharacter::BeginPlay()
 	//Add Input Mapping Context
 	if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
 	{
+		PlayerController->bEnableClickEvents = true;
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer()))
 		{
 			Subsystem->AddMappingContext(DefaultMappingContext, 0);
 		}
 	}
+}
+
+bool ADragAndDropCharacter::AddItemToBackPack(URPGObject* Item, int Stacks)
+{
+	return BackPack.AddItem(Item, Stacks);
+}
+
+ARPGItemActor* ADragAndDropCharacter::DropItemInFront(URPGObject* Item)
+{
+	if (!Item || !GetWorld())
+		return nullptr;
+
+	UClass* SpawnClass = ItemActorClass ? ItemActorClass.Get() : ARPGItemActor::StaticClass();
+	const FVector SpawnLocation = GetActorLocation() + GetActorForwardVector() * DropDistance;
+	const FRotator SpawnRotation = GetActorRotation();
+	const FTransform SpawnTransform(SpawnRotation, SpawnLocation);
+
+	ARPGItemActor* SpawnedActor = GetWorld()->SpawnActorDeferred<ARPGItemActor>(
+		SpawnClass,
+		SpawnTransform,
+		this,
+		this,
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn
+	);
+
+	if (SpawnedActor)
+	{
+		SpawnedActor->SetItem(Item);
+		UGameplayStatics::FinishSpawningActor(SpawnedActor, SpawnTransform);
+	}
+
+	return SpawnedActor;
 }
 
 //////////////////////////////////////////////////////////////////////////

@@ -28,6 +28,8 @@ void UDragRPGObjectUI::NativeOnDragDetected(const FGeometry& InGeometry, const F
 {
 	Super::NativeOnDragDetected(InGeometry, InMouseEvent, OutOperation);
 
+	bWasOverSlotOnDrop = false;
+
 	UDragDropOperation* DragWidget = UWidgetBlueprintLibrary::CreateDragDropOperation(UDragDropOperation::StaticClass());
 	
 	DragWidget->DefaultDragVisual = this;
@@ -35,7 +37,7 @@ void UDragRPGObjectUI::NativeOnDragDetected(const FGeometry& InGeometry, const F
 	DragWidget->Pivot = EDragPivot::MouseDown;
 	DragWidget->Payload = ParentSlot;
 
-	if (!ParentSlot->ParentContainer->IsReadOnly())
+	if (ParentSlot && ParentSlot->ParentContainer && !ParentSlot->ParentContainer->IsReadOnly())
 	{
 		DragWidget->DefaultDragVisual->SetVisibility(ESlateVisibility::HitTestInvisible);
 		RemoveFromParent();
@@ -47,14 +49,23 @@ void UDragRPGObjectUI::NativeOnDragDetected(const FGeometry& InGeometry, const F
 void UDragRPGObjectUI::NativeOnDragCancelled(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
 	EndDrag();
-	
-	SetVisibility(ESlateVisibility::Visible);
+
+	bool bHandledWorldDrop = false;
+	if (!bWasOverSlotOnDrop && ParentSlot && ParentSlot->ParentContainer)
+	{
+		bHandledWorldDrop = ParentSlot->ParentContainer->OnDroppedInWorld(ParentSlot);
+	}
+
+	if (!bHandledWorldDrop)
+	{
+		SetVisibility(ESlateVisibility::Visible);
+	}
 	Super::NativeOnDragCancelled(InDragDropEvent, InOperation);
 }
 
 void UDragRPGObjectUI::EndDrag()
 {
-	if (ParentContainer)
+	if (ParentContainer && GetParent() == nullptr)
 		ParentContainer->AddChild(this);
 	RestoreMouse(GetWorld());
 }
@@ -65,6 +76,7 @@ void UDragRPGObjectUI::RestoreMouse(UWorld* world)
 	if (controller)
 	{
 		controller->SetShowMouseCursor(true);
+		controller->bEnableClickEvents = true;
 		controller->CurrentMouseCursor = EMouseCursor::Default;
 	}
 }

@@ -57,6 +57,11 @@ bool UDDSlot::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& In
 	UDDSlot* sourceSlot = Cast<UDDSlot>(InOperation->Payload.Get());
 	if (sourceSlot)
 	{
+		if (UDragRPGObjectUI* srcDrag = Cast<UDragRPGObjectUI>(sourceSlot->Object))
+		{
+			srcDrag->NotifyDropAttemptedOnSlot();
+		}
+
 		if (CanAcceptDrop(sourceSlot))
 		{
 			URPGObject* objMine = Object->GetObj();
