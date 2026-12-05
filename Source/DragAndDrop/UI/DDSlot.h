@@ -8,9 +8,12 @@
 class IDDContainer
 {
 public:
-	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj) = 0;
-	virtual void Drop(class UDDSlot* slot, class URPGObject* obj) = 0;
+	virtual ~IDDContainer() = default;
+	virtual bool CanDrop(class UDDSlot* slot, class URPGObject* obj, int stacks = 1) = 0;
+	virtual void Drop(class UDDSlot* slot, class URPGObject* obj, int stacks = 1) = 0;
 	virtual bool IsReadOnly() = 0;
+	virtual bool SupportsStacks() { return false; }
+	virtual int GetStacks(class UDDSlot* slot) { return 1; }
 	virtual void OnDoubleClicked(int index) = 0;
 };
 
@@ -46,9 +49,12 @@ public:
 	int Index;
 	class IDDContainer* ParentContainer;
 
-	void SetObject(class URPGObject* obj);
-	bool CanDrop(class URPGObject* obj);
+	void SetObject(class URPGObject* obj, int stacks = 1);
+	bool CanDrop(class URPGObject* obj, int stacks = 1);
+	int GetStacks() const;
 
 protected:
+	bool CanAcceptDrop(UDDSlot* sourceSlot);
+
 	class UWidgetAnimation* LastAnimation;
 };

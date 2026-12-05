@@ -15,7 +15,7 @@ void URPGObjectArrayUI::SetObjects(TArray<URPGObject*>* objects)
 	CreateSlots();
 }
 
-bool URPGObjectArrayUI::CanDrop(UDDSlot* slot, URPGObject* obj)
+bool URPGObjectArrayUI::CanDrop(UDDSlot* slot, URPGObject* obj, int stacks)
 {
 	if (obj == nullptr)
 		return true;
@@ -23,18 +23,27 @@ bool URPGObjectArrayUI::CanDrop(UDDSlot* slot, URPGObject* obj)
 	// a readonly array wont get written to, so this is fine
 	if (ReadOnly)
 		return true;
+
+	// non-stacking container rejects multi-stack drops onto non-empty slots
+	if (stacks > 1 && slot && slot->Object && slot->Object->GetObj() != nullptr)
+		return false;
 	
 	uint8 type = static_cast<uint8>(obj->ItemType.GetValue());
 	return (type & AllowedTypes) != 0;
 }
 
-void URPGObjectArrayUI::Drop(UDDSlot* slot, URPGObject* obj)
+void URPGObjectArrayUI::Drop(UDDSlot* slot, URPGObject* obj, int stacks)
 {
 	if (ReadOnly)
 		return;
 	
-	if (Objects->IsValidIndex(slot->Index))
+	if (Objects && Objects->IsValidIndex(slot->Index))
 		(*Objects)[slot->Index] = obj;
+}
+
+int URPGObjectArrayUI::GetStacks(UDDSlot* slot)
+{
+	return (slot && slot->Object && slot->Object->GetObj() != nullptr) ? 1 : 0;
 }
 
 void URPGObjectArrayUI::OnDoubleClicked(int index)

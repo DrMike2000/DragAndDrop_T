@@ -8,15 +8,26 @@
 #include "DragAndDrop/RPGObject.h"
 #include "RPGEquipScreen.h"
 
-bool URPGEquipScreen::CanDrop(UDDSlot* slot, URPGObject* obj)
+bool URPGEquipScreen::CanDrop(UDDSlot* slot, URPGObject* obj, int stacks)
 {
-	return obj == nullptr
-		|| (slot == HelmetSlot && obj->ItemType == ERPGItemType::Helmet)
+	if (obj == nullptr)
+		return true;
+
+	const bool bTypeMatches = (slot == HelmetSlot && obj->ItemType == ERPGItemType::Helmet)
 		|| (slot == WeaponSlot && obj->ItemType == ERPGItemType::Weapon)
 		|| (slot == ScrollSlot && obj->ItemType == ERPGItemType::Scroll);
+
+	if (!bTypeMatches)
+		return false;
+
+	// Dragging a stack of more than 1 onto a non-empty slot in a container that does not support stacks is not allowed
+	if (stacks > 1 && slot && slot->Object && slot->Object->GetObj() != nullptr)
+		return false;
+
+	return true;
 }
 
-void URPGEquipScreen::Drop(UDDSlot* slot, URPGObject* obj)
+void URPGEquipScreen::Drop(UDDSlot* slot, URPGObject* obj, int stacks)
 {
 	if (Character)
 	{
@@ -24,6 +35,11 @@ void URPGEquipScreen::Drop(UDDSlot* slot, URPGObject* obj)
 		if (slot == WeaponSlot) Character->EquippedWeapon = obj;
 		if (slot == ScrollSlot) Character->EquippedScroll = obj;
 	}
+}
+
+int URPGEquipScreen::GetStacks(UDDSlot* slot)
+{
+	return (slot && slot->Object && slot->Object->GetObj() != nullptr) ? 1 : 0;
 }
 
 void URPGEquipScreen::OnDoubleClicked(int index)

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
+#include "Inventory.h"
 #include "DragAndDropCharacter.generated.h"
 
 
@@ -48,10 +49,10 @@ public:
 	class URPGObject* EquippedScroll;
 	
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=RPG)
-	TArray<class URPGObject*> Belt;
+	FInventory Belt;
 
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category=RPG)
-	TArray<class URPGObject*> BackPack;
+	FInventory BackPack;
 
 protected:
 

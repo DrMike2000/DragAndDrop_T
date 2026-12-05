@@ -15,10 +15,10 @@ class DRAGANDDROP_API UGameHUD : public UUserWidget
 	GENERATED_BODY()
 public:
 	UPROPERTY(BlueprintReadOnly, meta=(BindWidget))
-	class URPGObjectArrayUI* Belt;
+	class UInventoryUI* Belt;
 
 	UPROPERTY(BlueprintReadOnly, meta=(BindWidget))
-	class URPGObjectArrayUI* BackPack;
+	class UInventoryUI* BackPack;
 
 	UPROPERTY(BlueprintReadOnly, meta=(BindWidget))
 	class URPGEquipScreen* EquipScreen;
